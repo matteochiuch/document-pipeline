@@ -1,0 +1,5 @@
+CURRICULUM VITAE
+Nome: Giulia Verdi
+Email: giulia.verdi@example.com
+Esperienza: 5 anni come data analyst
+Competenze: Python, SQL, Power BI
