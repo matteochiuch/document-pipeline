@@ -11,3 +11,6 @@ data/
 
 # test e strumenti
 .pytest_cache/
+
+# file generati dall'installazione
+*.egg-info/

@@ -1,0 +1,6 @@
+FATTURA N. 2026/001
+Data: 10/12/2026
+Fornitore: Carta & Penne S.r.l.
+Cliente: Esempio S.p.A.
+Descrizione: forniture per ufficio
+Totale: 1.250,00 EUR
