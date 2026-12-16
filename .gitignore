@@ -1,0 +1,13 @@
+# ambiente virtuale
+.venv/
+
+# file temporanei di Python
+__pycache__/
+*.pyc
+
+# dati e segreti
+data/
+.env
+
+# test e strumenti
+.pytest_cache/
