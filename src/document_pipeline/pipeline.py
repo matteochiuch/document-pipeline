@@ -6,49 +6,61 @@ from datetime import datetime
 from pathlib import Path
 
 from document_pipeline.classifier import classify
+from document_pipeline.models import RegistryEntry
+from document_pipeline.registry import Registry
+
+REVIEW_FOLDER = "da_controllare"
+DUPLICATES_FOLDER = "duplicati"
 
 
-def file_hash(path):
+def file_hash(path: Path) -> str:
     """Calcola l'impronta SHA-256 del contenuto di un file."""
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def process_inbox(inbox, archive, registry):
+def move_to(path: Path, folder: Path) -> None:
+    """Sposta un file nella cartella indicata, creandola se serve."""
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(path), str(folder / path.name))
+
+
+def process_inbox(inbox: Path, archive: Path, registry: Registry) -> dict[str, int]:
     """Elabora tutti i file .txt della cartella inbox.
 
-    Per ogni file: se è già nel registro lo sposta tra i duplicati,
-    altrimenti lo classifica, lo sposta nella cartella della sua
-    categoria e lo registra. Restituisce un riepilogo dei conteggi.
+    Per ogni file: se è già nel registro lo sposta tra i duplicati;
+    altrimenti lo classifica e lo sposta nella cartella della sua
+    categoria, oppure tra i documenti da controllare se il classificatore
+    non è sicuro. Restituisce un riepilogo dei conteggi.
     """
-    inbox = Path(inbox)
-    archive = Path(archive)
-    summary = {"elaborati": 0, "duplicati": 0}
+    summary = {"elaborati": 0, "da_controllare": 0, "duplicati": 0}
 
     for path in sorted(inbox.glob("*.txt")):
         digest = file_hash(path)
 
         if registry.contains(digest):
-            destination = archive / "duplicati"
-            destination.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(path), str(destination / path.name))
+            move_to(path, archive / DUPLICATES_FOLDER)
             print(f"[duplicato] {path.name}")
             summary["duplicati"] += 1
             continue
 
-        text = path.read_text(encoding="utf-8")
-        category = classify(text)
+        result = classify(path.read_text(encoding="utf-8"))
 
-        destination = archive / category
-        destination.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(path), str(destination / path.name))
+        if result.needs_review:
+            move_to(path, archive / REVIEW_FOLDER)
+            print(f"[da controllare] {path.name} ({result.reason})")
+            summary["da_controllare"] += 1
+        else:
+            move_to(path, archive / result.category.value)
+            print(f"[{result.category.value}] {path.name}")
+            summary["elaborati"] += 1
 
-        registry.add(digest, {
-            "file": path.name,
-            "categoria": category,
-            "elaborato_il": datetime.now().isoformat(timespec="seconds"),
-        })
-        print(f"[{category}] {path.name}")
-        summary["elaborati"] += 1
+        registry.add(digest, RegistryEntry(
+            file=path.name,
+            category=result.category,
+            confidence=result.confidence,
+            reason=result.reason,
+            processed_at=datetime.now().replace(microsecond=0),
+        ))
 
     registry.save()
     return summary
