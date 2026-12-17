@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from document_pipeline.models import RegistryEntry
+
 
 class Registry:
     """Tiene traccia dei documenti elaborati, salvandoli in un file JSON.
@@ -11,24 +13,32 @@ class Registry:
     due file identici hanno la stessa impronta, anche se hanno nomi diversi.
     """
 
-    def __init__(self, path):
+    def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
-        self.entries = {}
+        self.entries: dict[str, RegistryEntry] = {}
         if self.path.exists():
-            self.entries = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            self.entries = {
+                file_hash: RegistryEntry.model_validate(data)
+                for file_hash, data in raw.items()
+            }
 
-    def contains(self, file_hash):
+    def contains(self, file_hash: str) -> bool:
         """True se il documento con questa impronta è già stato elaborato."""
         return file_hash in self.entries
 
-    def add(self, file_hash, info):
-        """Registra un documento elaborato con le sue informazioni."""
-        self.entries[file_hash] = info
+    def add(self, file_hash: str, entry: RegistryEntry) -> None:
+        """Registra un documento elaborato."""
+        self.entries[file_hash] = entry
 
-    def save(self):
+    def save(self) -> None:
         """Salva il registro su file."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        data = {
+            file_hash: entry.model_dump(mode="json")
+            for file_hash, entry in self.entries.items()
+        }
         self.path.write_text(
-            json.dumps(self.entries, indent=2, ensure_ascii=False),
+            json.dumps(data, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )

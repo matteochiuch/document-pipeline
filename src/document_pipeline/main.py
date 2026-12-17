@@ -7,7 +7,7 @@ from document_pipeline.pipeline import process_inbox
 from document_pipeline.registry import Registry
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         prog="document-pipeline",
         description="Classifica e archivia i documenti della cartella inbox.",
@@ -25,7 +25,11 @@ def main():
     registry = Registry(data_dir / "registro.json")
     summary = process_inbox(inbox, data_dir / "archive", registry)
 
-    print(f"Fatto: {summary['elaborati']} elaborati, {summary['duplicati']} duplicati.")
+    print(
+        f"Fatto: {summary['elaborati']} elaborati, "
+        f"{summary['da_controllare']} da controllare, "
+        f"{summary['duplicati']} duplicati."
+    )
 
 
 if __name__ == "__main__":
