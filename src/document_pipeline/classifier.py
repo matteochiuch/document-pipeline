@@ -1,27 +1,44 @@
 """Classificazione dei documenti tramite regole semplici."""
 
+from document_pipeline.models import Category, ClassificationResult, Confidence
+
 # Per ogni categoria, le parole chiave che la identificano.
-RULES = {
-    "fatture": ["fattura", "totale", "iva"],
-    "cv": ["curriculum", "competenze", "esperienza"],
-    "contratti": ["contratto", "durata", "oggetto"],
+RULES: dict[Category, list[str]] = {
+    Category.FATTURE: ["fattura", "totale", "iva"],
+    Category.CV: ["curriculum", "competenze", "esperienza"],
+    Category.CONTRATTI: ["contratto", "durata", "oggetto"],
 }
 
-DEFAULT_CATEGORY = "altro"
 
+def classify(text: str) -> ClassificationResult:
+    """Classifica un documento in base alle parole chiave che contiene.
 
-def classify(text):
-    """Restituisce la categoria del documento in base alle parole chiave.
-
-    Vince la categoria con più parole chiave trovate nel testo.
-    Se non ne trova nessuna, restituisce DEFAULT_CATEGORY.
+    La confidenza dipende da quante parole chiave sono state trovate
+    e da quanto la categoria migliore stacca la seconda.
     """
     text = text.lower()
-    best_category = DEFAULT_CATEGORY
-    best_score = 0
-    for category, keywords in RULES.items():
-        score = sum(1 for word in keywords if word in text)
-        if score > best_score:
-            best_category = category
-            best_score = score
-    return best_category
+
+    found: dict[Category, list[str]] = {
+        category: [word for word in keywords if word in text]
+        for category, keywords in RULES.items()
+    }
+    ranking = sorted(found.items(), key=lambda item: len(item[1]), reverse=True)
+    (best, best_words), (_, second_words) = ranking[0], ranking[1]
+
+    if not best_words:
+        return ClassificationResult(
+            category=Category.ALTRO,
+            confidence=Confidence.BASSA,
+            reason="nessuna parola chiave trovata",
+        )
+
+    if len(best_words) >= 2 and len(best_words) > len(second_words):
+        confidence = Confidence.ALTA
+    else:
+        confidence = Confidence.MEDIA
+
+    return ClassificationResult(
+        category=best,
+        confidence=confidence,
+        reason="parole chiave trovate: " + ", ".join(best_words),
+    )
