@@ -10,7 +10,8 @@ Progetto di studio, sviluppato a tappe. Usa solo dati di esempio.
 2. li classifica (fatture, CV, contratti, altro) indicando anche una confidenza (alta, media, bassa) e una motivazione
 3. sposta i documenti classificati con confidenza alta in `data/archive/<categoria>/`
 4. sposta i documenti incerti in `data/archive/da_controllare/`, per la revisione da parte di una persona
-5. tiene un registro dei documenti già elaborati: un documento identico, anche con un nome diverso, viene riconosciuto come duplicato
+5. sposta i file illeggibili in `data/archive/errori/`, senza interrompere l'elaborazione
+6. tiene un registro dei documenti già elaborati: un documento identico, anche con un nome diverso, viene riconosciuto come duplicato
 
 I dati (risultati della classificazione e voci del registro) sono descritti e validati con Pydantic.
 
@@ -31,3 +32,11 @@ mkdir -p data/inbox
 cp examples/*.txt data/inbox/
 python -m document_pipeline.main
 ```
+
+Opzioni:
+- `-v`, `--verbose`: mostra a schermo anche i messaggi di dettaglio
+- `--data-dir`: cartella dei dati (default: `data`)
+
+## Log
+
+Il programma mostra a schermo i messaggi principali e scrive un log completo, con data, ora e dettagli degli errori, in `data/logs/pipeline.log`.
