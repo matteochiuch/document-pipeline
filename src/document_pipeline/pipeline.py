@@ -1,6 +1,7 @@
 """Elaborazione dei documenti presenti nella cartella di ingresso."""
 
 import hashlib
+import logging
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -9,8 +10,11 @@ from document_pipeline.classifier import classify
 from document_pipeline.models import RegistryEntry
 from document_pipeline.registry import Registry
 
+logger = logging.getLogger(__name__)
+
 REVIEW_FOLDER = "da_controllare"
 DUPLICATES_FOLDER = "duplicati"
+ERRORS_FOLDER = "errori"
 
 
 def file_hash(path: Path) -> str:
@@ -28,30 +32,47 @@ def process_inbox(inbox: Path, archive: Path, registry: Registry) -> dict[str, i
     """Elabora tutti i file .txt della cartella inbox.
 
     Per ogni file: se è già nel registro lo sposta tra i duplicati;
-    altrimenti lo classifica e lo sposta nella cartella della sua
-    categoria, oppure tra i documenti da controllare se il classificatore
-    non è sicuro. Restituisce un riepilogo dei conteggi.
+    se non si riesce a leggerlo lo sposta tra gli errori; altrimenti lo
+    classifica e lo sposta nella cartella della sua categoria, oppure tra
+    i documenti da controllare se il classificatore non è sicuro.
+    Restituisce un riepilogo dei conteggi.
     """
-    summary = {"elaborati": 0, "da_controllare": 0, "duplicati": 0}
+    summary = {"elaborati": 0, "da_controllare": 0, "duplicati": 0, "errori": 0}
+    files = sorted(inbox.glob("*.txt"))
+    logger.info("Trovati %d documenti in %s", len(files), inbox)
 
-    for path in sorted(inbox.glob("*.txt")):
+    for path in files:
         digest = file_hash(path)
+        logger.debug("%s: impronta %s", path.name, digest[:12])
 
         if registry.contains(digest):
             move_to(path, archive / DUPLICATES_FOLDER)
-            print(f"[duplicato] {path.name}")
+            logger.info("[duplicato] %s", path.name)
             summary["duplicati"] += 1
             continue
 
-        result = classify(path.read_text(encoding="utf-8"))
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            logger.error("Impossibile leggere %s: il file non è un testo UTF-8", path.name)
+            logger.debug("Dettagli dell'errore su %s", path.name, exc_info=True)
+            move_to(path, archive / ERRORS_FOLDER)
+            summary["errori"] += 1
+            continue
+
+        result = classify(text)
+        logger.debug(
+            "%s: categoria=%s confidenza=%s (%s)",
+            path.name, result.category.value, result.confidence.value, result.reason,
+        )
 
         if result.needs_review:
             move_to(path, archive / REVIEW_FOLDER)
-            print(f"[da controllare] {path.name} ({result.reason})")
+            logger.warning("[da controllare] %s (%s)", path.name, result.reason)
             summary["da_controllare"] += 1
         else:
             move_to(path, archive / result.category.value)
-            print(f"[{result.category.value}] {path.name}")
+            logger.info("[%s] %s", result.category.value, path.name)
             summary["elaborati"] += 1
 
         registry.add(digest, RegistryEntry(
