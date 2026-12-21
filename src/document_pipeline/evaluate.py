@@ -9,8 +9,9 @@ import argparse
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from document_pipeline.classifier import classify
+from document_pipeline.classifier import classify as classify_with_rules
 from document_pipeline.models import Category
+from document_pipeline.pipeline import Classifier
 
 
 @dataclass
@@ -29,14 +30,16 @@ class EvaluationReport:
         return self.correct / self.total if self.total else 0.0
 
 
-def evaluate(dataset: Path) -> EvaluationReport:
+def evaluate(
+    dataset: Path, classifier: Classifier = classify_with_rules
+) -> EvaluationReport:
     """Classifica tutti i documenti del set di prova e confronta i risultati."""
     report = EvaluationReport()
 
     for category in Category:
         folder = dataset / category.value
         for path in sorted(folder.glob("*.txt")):
-            result = classify(path.read_text(encoding="utf-8"))
+            result = classifier(path.read_text(encoding="utf-8"))
             ok = result.category == category
 
             report.total += 1
