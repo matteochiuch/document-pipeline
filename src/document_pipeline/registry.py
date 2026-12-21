@@ -1,9 +1,12 @@
 """Registro dei documenti già elaborati."""
 
 import json
+import logging
 from pathlib import Path
 
 from document_pipeline.models import RegistryEntry
+
+logger = logging.getLogger(__name__)
 
 
 class Registry:
@@ -22,6 +25,7 @@ class Registry:
                 file_hash: RegistryEntry.model_validate(data)
                 for file_hash, data in raw.items()
             }
+        logger.debug("Registro caricato da %s: %d documenti", self.path, len(self.entries))
 
     def contains(self, file_hash: str) -> bool:
         """True se il documento con questa impronta è già stato elaborato."""
@@ -42,3 +46,4 @@ class Registry:
             json.dumps(data, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+        logger.debug("Registro salvato: %d documenti", len(self.entries))
