@@ -1,0 +1,96 @@
+"""Misura dell'accuratezza del classificatore su un set di prova.
+
+Il set di prova è una cartella con una sottocartella per categoria
+(fatture, cv, contratti, altro): il nome della sottocartella è la
+categoria giusta dei documenti che contiene.
+"""
+
+import argparse
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from document_pipeline.classifier import classify
+from document_pipeline.models import Category
+
+
+@dataclass
+class EvaluationReport:
+    """Il risultato della valutazione sul set di prova."""
+
+    total: int = 0
+    correct: int = 0
+    in_review: int = 0
+    silent_errors: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    per_category: dict[str, list[int]] = field(default_factory=dict)
+
+    @property
+    def accuracy(self) -> float:
+        return self.correct / self.total if self.total else 0.0
+
+
+def evaluate(dataset: Path) -> EvaluationReport:
+    """Classifica tutti i documenti del set di prova e confronta i risultati."""
+    report = EvaluationReport()
+
+    for category in Category:
+        folder = dataset / category.value
+        for path in sorted(folder.glob("*.txt")):
+            result = classify(path.read_text(encoding="utf-8"))
+            ok = result.category == category
+
+            report.total += 1
+            counts = report.per_category.setdefault(category.value, [0, 0])
+            counts[1] += 1
+            if ok:
+                report.correct += 1
+                counts[0] += 1
+            else:
+                description = (
+                    f"{category.value}/{path.name}: atteso {category.value}, "
+                    f"ottenuto {result.category.value} "
+                    f"(confidenza {result.confidence.value})"
+                )
+                report.errors.append(description)
+                if not result.needs_review:
+                    report.silent_errors.append(description)
+            if result.needs_review:
+                report.in_review += 1
+
+    return report
+
+
+def print_report(report: EvaluationReport) -> None:
+    """Stampa il rapporto di valutazione."""
+    print(f"Documenti valutati: {report.total}")
+    print(f"Accuratezza: {report.correct}/{report.total} ({report.accuracy:.0%})")
+    print(f"Mandati in revisione: {report.in_review}")
+    print()
+    print("Per categoria:")
+    for category, (correct, total) in report.per_category.items():
+        print(f"  {category:<10} {correct}/{total}")
+    print()
+    print(f"Errori con confidenza alta (silenziosi): {len(report.silent_errors)}")
+    for description in report.silent_errors:
+        print(f"  - {description}")
+    print()
+    print(f"Tutti gli errori: {len(report.errors)}")
+    for description in report.errors:
+        print(f"  - {description}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="document-pipeline-evaluate",
+        description="Misura l'accuratezza del classificatore su un set di prova.",
+    )
+    parser.add_argument(
+        "--dataset", default="evaluation",
+        help="cartella del set di prova (default: evaluation)",
+    )
+    args = parser.parse_args()
+    print_report(evaluate(Path(args.dataset)))
+
+
+if __name__ == "__main__":
+    main()

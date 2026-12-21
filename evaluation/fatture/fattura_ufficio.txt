@@ -1,0 +1,6 @@
+FATTURA N. 45/2026
+Data: 03/11/2026
+Fornitore: Ufficio Facile S.r.l. - P.IVA 01234567890
+Descrizione: toner e carta per stampanti
+Imponibile: 300,00 EUR - IVA 22%: 66,00 EUR
+Totale: 366,00 EUR

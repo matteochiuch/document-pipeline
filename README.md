@@ -40,3 +40,28 @@ Opzioni:
 ## Log
 
 Il programma mostra a schermo i messaggi principali e scrive un log completo, con data, ora e dettagli degli errori, in `data/logs/pipeline.log`.
+
+## Test
+
+Per lo sviluppo, installa anche le dipendenze di test:
+
+```bash
+pip install -e ".[dev]"
+pytest -v
+```
+
+## Valutazione dell'accuratezza
+
+La cartella `evaluation/` contiene un set di prova con documenti sintetici,
+in una sottocartella per categoria: il nome della cartella è la categoria giusta.
+
+```bash
+python -m document_pipeline.evaluate
+```
+
+Il rapporto mostra l'accuratezza complessiva e per categoria e gli
+**errori silenziosi**: documenti classificati male con confidenza alta,
+che quindi non passerebbero dalla revisione.
+
+Risultato attuale del classificatore a regole: **50% di accuratezza,
+3 errori silenziosi su 16 documenti**.
