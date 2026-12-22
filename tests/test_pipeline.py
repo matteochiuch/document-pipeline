@@ -1,7 +1,9 @@
 """Test della pipeline completa, su cartelle temporanee."""
 
+import logging
 from pathlib import Path
 
+from document_pipeline.models import Category, ClassificationResult, Confidence
 from document_pipeline.pipeline import process_inbox
 from document_pipeline.registry import Registry
 
@@ -48,3 +50,21 @@ def test_file_illeggibile_non_blocca_la_pipeline(tmp_path):
     assert summary["errori"] == 1
     assert summary["elaborati"] == 1
     assert (archive / "errori" / "rotto.txt").exists()
+
+
+def test_classificatore_alternativo_e_controllo_incrociato(tmp_path, caplog):
+    def sempre_cv(text: str) -> ClassificationResult:
+        return ClassificationResult(
+            category=Category.CV, confidence=Confidence.ALTA, reason="finto"
+        )
+
+    inbox, archive = tmp_path / "inbox", tmp_path / "archive"
+    write(inbox, "fattura.txt", b"FATTURA N. 1 - Totale 10 EUR")
+
+    with caplog.at_level(logging.INFO):
+        process_inbox(
+            inbox, archive, Registry(tmp_path / "registro.json"), classifier=sempre_cv
+        )
+
+    assert (archive / "cv" / "fattura.txt").exists()
+    assert "le regole direbbero fatture" in caplog.text

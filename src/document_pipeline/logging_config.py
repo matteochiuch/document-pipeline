@@ -6,6 +6,10 @@ from pathlib import Path
 CONSOLE_FORMAT = "%(levelname)-8s %(message)s"
 FILE_FORMAT = "%(asctime)s %(levelname)-8s %(name)s: %(message)s"
 
+# Librerie esterne troppo "chiacchierone": di loro teniamo solo avvisi ed errori.
+# Le versioni recenti di anthropic usano httpx2/httpcore2, quelle vecchie httpx/httpcore.
+QUIET_LIBRARIES = ["httpx", "httpx2", "httpcore", "httpcore2"]
+
 
 def setup_logging(log_file: Path, verbose: bool = False) -> None:
     """Configura il log su due canali: lo schermo e un file.
@@ -28,3 +32,6 @@ def setup_logging(log_file: Path, verbose: bool = False) -> None:
     root.handlers.clear()
     root.addHandler(console)
     root.addHandler(file)
+
+    for name in QUIET_LIBRARIES:
+        logging.getLogger(name).setLevel(logging.WARNING)
