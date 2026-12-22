@@ -91,8 +91,33 @@ def main() -> None:
         "--dataset", default="evaluation",
         help="cartella del set di prova (default: evaluation)",
     )
+    parser.add_argument(
+        "--ai", action="store_true",
+        help="usa il classificatore AI invece delle regole",
+    )
+    parser.add_argument(
+        "--model", default=None,
+        help="modello AI da usare (default: quello del file .env, o claude-haiku-5-5)",
+    )
     args = parser.parse_args()
-    print_report(evaluate(Path(args.dataset)))
+
+    if not args.ai:
+        print("Classificatore: regole")
+        print_report(evaluate(Path(args.dataset)))
+        return
+
+    # L'import è qui dentro perché serve solo con --ai.
+    from document_pipeline.ai_classifier import AIClassifier, load_api_key
+
+    load_api_key()
+    classifier = AIClassifier(model=args.model)
+    print(f"Classificatore: AI ({classifier.model})")
+    print_report(evaluate(Path(args.dataset), classifier))
+    print()
+    print(
+        f"Token usati: {classifier.input_tokens} in ingresso, "
+        f"{classifier.output_tokens} in uscita"
+    )
 
 
 if __name__ == "__main__":

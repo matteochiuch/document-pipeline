@@ -4,6 +4,7 @@ import argparse
 import logging
 from pathlib import Path
 
+from document_pipeline.classifier import classify as classify_with_rules
 from document_pipeline.logging_config import setup_logging
 from document_pipeline.pipeline import process_inbox
 from document_pipeline.registry import Registry
@@ -24,6 +25,10 @@ def main() -> None:
         "-v", "--verbose", action="store_true",
         help="mostra a schermo anche i messaggi di dettaglio (DEBUG)",
     )
+    parser.add_argument(
+        "--ai", action="store_true",
+        help="classifica con il modello AI invece che con le regole",
+    )
     args = parser.parse_args()
 
     data_dir = Path(args.data_dir)
@@ -32,8 +37,19 @@ def main() -> None:
     inbox = data_dir / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
 
+    if args.ai:
+        # L'import è qui dentro perché serve solo con --ai.
+        from document_pipeline.ai_classifier import AIClassifier, load_api_key
+
+        load_api_key()
+        classifier = AIClassifier()
+        logger.info("Classificatore: AI (%s)", classifier.model)
+    else:
+        classifier = classify_with_rules
+        logger.info("Classificatore: regole")
+
     registry = Registry(data_dir / "registro.json")
-    summary = process_inbox(inbox, data_dir / "archive", registry)
+    summary = process_inbox(inbox, data_dir / "archive", registry, classifier)
 
     logger.info(
         "Fatto: %d elaborati, %d da controllare, %d duplicati, %d errori.",

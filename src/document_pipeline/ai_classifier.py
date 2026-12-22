@@ -4,6 +4,7 @@ import logging
 import os
 
 import anthropic
+from dotenv import load_dotenv
 from pydantic import ValidationError
 
 from document_pipeline.models import Category, ClassificationResult, Confidence
@@ -49,6 +50,19 @@ TOOL = {
 }
 
 
+def load_api_key() -> None:
+    """Legge il file .env e controlla che la chiave API sia presente.
+
+    Se la chiave manca, termina il programma con un messaggio chiaro.
+    """
+    load_dotenv()
+    key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not key or key == "inserisci-qui-la-tua-chiave":
+        raise SystemExit(
+            "Chiave API mancante: copia .env.example in .env e inserisci la tua chiave."
+        )
+
+
 class AIClassifier:
     """Classificatore che chiede la risposta a un modello di Anthropic.
 
@@ -62,6 +76,9 @@ class AIClassifier:
         # variabile d'ambiente ANTHROPIC_API_KEY. Nei test si passa un client finto.
         self.client = client or anthropic.Anthropic()
         self.model = model or os.environ.get("DOCUMENT_PIPELINE_MODEL", DEFAULT_MODEL)
+        # Contatori dei token usati, per stimare il costo.
+        self.input_tokens = 0
+        self.output_tokens = 0
 
     def __call__(self, text: str) -> ClassificationResult:
         try:
@@ -73,6 +90,10 @@ class AIClassifier:
                 tool_choice={"type": "tool", "name": TOOL["name"]},
                 messages=[{"role": "user", "content": text[:MAX_CHARS]}],
             )
+            usage = getattr(response, "usage", None)
+            if usage is not None:
+                self.input_tokens += usage.input_tokens
+                self.output_tokens += usage.output_tokens
             tool_use = next(b for b in response.content if b.type == "tool_use")
             return ClassificationResult.model_validate(tool_use.input)
         except (anthropic.APIError, StopIteration, ValidationError) as error:
