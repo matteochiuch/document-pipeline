@@ -48,7 +48,7 @@ categorie:
       - {nome: nome_cognome, tipo: testo, obbligatorio: true}
       - {nome: email, tipo: testo}
       - {nome: telefono, tipo: testo}
-      - {nome: ruolo_attuale, tipo: testo, descrizione: ultimo ruolo o ruolo cercato}
+      - {nome: ruolo_attuale, tipo: testo, descrizione: "ultimo ruolo o ruolo cercato: solo il nome del ruolo, senza l'azienda"}
       - {nome: anni_esperienza, tipo: numero, descrizione: "anni di esperienza lavorativa; si possono sommare dalle esperienze o calcolare dalle date"}
       - {nome: competenze, tipo: elenco, descrizione: "capacità e strumenti conosciuti (non i lavori svolti)"}
       - {nome: lingue, tipo: elenco, descrizione: "lingue conosciute, con il livello se indicato"}
