@@ -35,3 +35,46 @@ def test_parole_chiave_in_minuscolo():
         {"nome": "cv", "descrizione": "x", "parole_chiave": ["Curriculum"]},
     ]})
     assert config.categorie[0].parole_chiave == ["curriculum"]
+
+
+def test_i_campi_del_file_di_default_sono_validi():
+    config = load_config("categorie.yaml")
+    assert "totale" in [field.nome for field in config.get("fatture").campi]
+
+
+@pytest.mark.parametrize("nome", ["confidence", "reason"])
+def test_nomi_di_campo_riservati_sono_rifiutati(nome):
+    with pytest.raises(ValidationError, match="riservato"):
+        Config.model_validate({"categorie": [
+            {"nome": "x", "descrizione": "x", "campi": [{"nome": nome, "tipo": "testo"}]},
+        ]})
+
+
+def test_tipo_di_campo_sconosciuto_rifiutato():
+    with pytest.raises(ValidationError):
+        Config.model_validate({"categorie": [
+            {"nome": "x", "descrizione": "x", "campi": [{"nome": "a", "tipo": "colore"}]},
+        ]})
+
+
+def test_campi_ripetuti_sono_rifiutati():
+    with pytest.raises(ValidationError, match="ripetuti"):
+        Config.model_validate({"categorie": [
+            {"nome": "x", "descrizione": "x", "campi": [
+                {"nome": "a", "tipo": "testo"}, {"nome": "a", "tipo": "data"},
+            ]},
+        ]})
+
+
+def test_il_modello_dei_dati_controlla_i_tipi(config):
+    model = config.get("fatture").data_model()
+
+    data = model.model_validate({"numero": "45", "data": "2026-11-03", "totale": 366})
+    assert data.model_dump(mode="json") == {
+        "numero": "45", "data": "2026-11-03", "totale": 366.0,
+    }
+    assert model.model_validate({}).model_dump() == {
+        "numero": None, "data": None, "totale": None,
+    }
+    with pytest.raises(ValidationError):
+        model.model_validate({"data": "3 novembre"})

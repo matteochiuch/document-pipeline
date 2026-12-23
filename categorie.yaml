@@ -6,6 +6,12 @@
 #   descrizione:   spiega al modello AI che tipo di documento è;
 #                  più è precisa, meglio il modello classifica
 #   parole_chiave: facoltative, usate solo dal classificatore a regole
+#   campi:         facoltativi, i dati da estrarre dai documenti
+#
+# Per ogni campo:
+#   nome:          come per le categorie (minuscole, numeri, trattino basso)
+#   tipo:          testo, data, importo, numero, elenco oppure si_no
+#   descrizione:   facoltativa, aiuta il modello a capire quale dato cercare
 #
 # La categoria "altro" esiste sempre, anche se non è elencata qui:
 # raccoglie i documenti che non rientrano in nessuna categoria.
@@ -16,15 +22,41 @@ categorie:
       Fatture, note di credito e ricevute fiscali emesse da un fornitore,
       in qualunque lingua (anche "invoice").
     parole_chiave: [fattura, totale, iva]
+    campi:
+      - {nome: numero, tipo: testo, descrizione: numero del documento}
+      - {nome: data, tipo: data, descrizione: data di emissione}
+      - {nome: fornitore, tipo: testo, descrizione: chi emette il documento}
+      - {nome: partita_iva_fornitore, tipo: testo}
+      - {nome: cliente, tipo: testo, descrizione: a chi è intestato il documento}
+      - {nome: imponibile, tipo: importo, descrizione: importo senza IVA}
+      - {nome: iva, tipo: importo, descrizione: importo dell'IVA}
+      - {nome: totale, tipo: importo, descrizione: importo totale da pagare}
+      - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
 
   - nome: cv
     descrizione: >-
       Curriculum vitae, resume e candidature che descrivono il profilo
       professionale di una persona, anche se scritti in forma discorsiva.
     parole_chiave: [curriculum, competenze, esperienza]
+    campi:
+      - {nome: nome_cognome, tipo: testo}
+      - {nome: email, tipo: testo}
+      - {nome: telefono, tipo: testo}
+      - {nome: ruolo_attuale, tipo: testo, descrizione: ultimo ruolo o ruolo cercato}
+      - {nome: anni_esperienza, tipo: numero, descrizione: anni di esperienza lavorativa}
+      - {nome: competenze, tipo: elenco}
+      - {nome: lingue, tipo: elenco}
 
   - nome: contratti
     descrizione: >-
       Contratti e accordi firmati tra due o più parti (fornitura, servizio,
       locazione, riservatezza...), anche se citano fatture o importi.
     parole_chiave: [contratto, durata, oggetto]
+    campi:
+      - {nome: tipo_contratto, tipo: testo, descrizione: "es. fornitura, locazione"}
+      - {nome: parti, tipo: elenco, descrizione: le persone o aziende che firmano}
+      - {nome: oggetto, tipo: testo}
+      - {nome: data_firma, tipo: data}
+      - {nome: durata, tipo: testo, descrizione: "come scritta nel documento, es. 12 mesi"}
+      - {nome: importo, tipo: importo, descrizione: importo o canone principale}
+      - {nome: rinnovo_automatico, tipo: si_no}

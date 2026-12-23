@@ -18,11 +18,19 @@ def config() -> Config:
                 "nome": "fatture",
                 "descrizione": "fatture e ricevute",
                 "parole_chiave": ["fattura", "totale", "iva"],
+                "campi": [
+                    {"nome": "numero", "tipo": "testo"},
+                    {"nome": "data", "tipo": "data"},
+                    {"nome": "totale", "tipo": "importo"},
+                ],
             },
             {
                 "nome": "cv",
                 "descrizione": "curriculum vitae",
                 "parole_chiave": ["curriculum", "competenze", "esperienza"],
+                "campi": [
+                    {"nome": "competenze", "tipo": "elenco"},
+                ],
             },
             {
                 "nome": "contratti",
