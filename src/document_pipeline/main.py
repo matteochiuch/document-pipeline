@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 from document_pipeline.classifier import RulesClassifier
-from document_pipeline.config import load_config
+from document_pipeline.config import ConfigError, load_config
 from document_pipeline.logging_config import setup_logging
 from document_pipeline.pipeline import process_inbox
 from document_pipeline.registry import Registry
@@ -40,7 +40,10 @@ def main() -> None:
     data_dir = Path(args.data_dir)
     setup_logging(data_dir / "logs" / "pipeline.log", verbose=args.verbose)
 
-    config = load_config(args.config)
+    try:
+        config = load_config(args.config)
+    except ConfigError as error:
+        raise SystemExit(str(error))
     logger.info("Categorie: %s", ", ".join(config.names))
     rules = RulesClassifier(config)
 

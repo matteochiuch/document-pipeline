@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from document_pipeline.config import OTHER, Config, load_config
+from document_pipeline.config import OTHER, Config, ConfigError, load_config
 
 
 def test_il_file_di_default_si_carica():
@@ -83,3 +83,34 @@ def test_il_modello_dei_dati_controlla_i_tipi(config):
 def test_campi_obbligatori(config):
     assert config.get("fatture").required_fields == ["numero", "totale"]
     assert config.get("cv").required_fields == []
+
+
+def test_errori_spiegati_con_la_posizione(tmp_path):
+    path = tmp_path / "categorie.yaml"
+    path.write_text(
+        "categorie:\n"
+        "  - nome: fatture\n"
+        "    descrizione: x\n"
+        "    campi:\n"
+        "      - {nome: totale, tipo: euro}\n"
+        "  - nome: Note Spese\n"
+        "    descrizione: y\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigError) as error:
+        load_config(path)
+
+    message = str(error.value)
+    assert "categoria 'fatture', campo 'totale', tipo: valore non ammesso" in message
+    assert "categoria 'Note Spese', nome: usa solo lettere minuscole" in message
+
+
+def test_file_mancante_o_non_yaml(tmp_path):
+    with pytest.raises(ConfigError, match="non esiste"):
+        load_config(tmp_path / "manca.yaml")
+
+    broken = tmp_path / "rotto.yaml"
+    broken.write_text("categorie:\n  - nome: a\n   descrizione: x\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="non è un file YAML valido"):
+        load_config(broken)

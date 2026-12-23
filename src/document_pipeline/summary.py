@@ -107,6 +107,18 @@ def build_summary(registry: Registry, config: Config) -> Workbook:
             )
         finish_sheet(sheet)
 
+    # Documenti di categorie tolte dal file di configurazione: restano
+    # nell'archivio, ma non hanno più un foglio. Lo segnaliamo.
+    known = set(config.names) | {REVIEW_FOLDER}
+    orphans = [e for e in entries if e.folder not in known]
+    if orphans:
+        folders = ", ".join(sorted({e.folder for e in orphans}))
+        logger.warning(
+            "%d documenti appartengono a categorie non più configurate (%s): "
+            "restano nell'archivio ma non compaiono nel riepilogo.",
+            len(orphans), folders,
+        )
+
     review = add_sheet(workbook, REVIEW_FOLDER, COMMON_COLUMNS + ["Categoria proposta"])
     rows = (e for e in entries if e.folder == REVIEW_FOLDER)
     for row, entry in enumerate(rows, start=2):

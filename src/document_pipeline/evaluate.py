@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from document_pipeline.classifier import RulesClassifier
-from document_pipeline.config import load_config
+from document_pipeline.config import ConfigError, load_config
 from document_pipeline.extraction_check import (
     INVENTED, MISSED, WRONG, FieldError, check_document, load_expected,
 )
@@ -107,7 +107,7 @@ def print_report(report: EvaluationReport) -> None:
     print()
     print("Per categoria:")
     for category, (correct, total) in report.per_category.items():
-        print(f"  {category:<10} {correct}/{total}")
+        print(f"  {category:<20} {correct}/{total}")
     print()
     print(f"Errori con confidenza alta (silenziosi): {len(report.silent_errors)}")
     for description in report.silent_errors:
@@ -134,7 +134,7 @@ def print_extraction(report: EvaluationReport) -> None:
     print()
     print("Per categoria:")
     for category, (correct, total) in report.fields_per_category.items():
-        print(f"  {category:<10} {correct}/{total}")
+        print(f"  {category:<20} {correct}/{total}")
     # Dal più grave al meno grave.
     for kind, label in [
         (INVENTED, "Dati inventati (il documento non li contiene)"),
@@ -183,7 +183,10 @@ def main() -> None:
         help="modello AI da usare (default: quello del file .env, o claude-haiku-5-5)",
     )
     args = parser.parse_args()
-    config = load_config(args.config)
+    try:
+        config = load_config(args.config)
+    except ConfigError as error:
+        raise SystemExit(str(error))
 
     if not args.ai:
         print("Classificatore: regole")

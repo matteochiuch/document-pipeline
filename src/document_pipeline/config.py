@@ -5,7 +5,9 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, create_model, field_validator, model_validator
+from pydantic import (
+    BaseModel, Field, ValidationError, create_model, field_validator, model_validator,
+)
 
 OTHER = "altro"
 OTHER_DESCRIPTION = (
@@ -124,8 +126,98 @@ class Config(BaseModel):
         return next(category for category in self.categorie if category.nome == name)
 
 
+# Traduzione dei messaggi di Pydantic più comuni.
+MESSAGES = {
+    "missing": "manca (è obbligatorio)",
+    "string_pattern_mismatch": "usa solo lettere minuscole, numeri e trattino basso",
+    "string_too_short": "non può essere vuoto",
+    "bool_parsing": "deve essere true oppure false",
+    "list_type": "deve essere un elenco",
+    "string_type": "deve essere un testo",
+}
+
+
+def translate(item: dict) -> str:
+    """Il messaggio di un errore di Pydantic, in italiano quando possibile."""
+    kind = item["type"]
+    if kind == "literal_error":
+        allowed = item["ctx"]["expected"].replace(" or ", " oppure ")
+        return f"valore non ammesso: usa uno tra {allowed}"
+    if kind == "value_error":
+        return str(item["ctx"]["error"])  # i nostri messaggi, già in italiano
+    return MESSAGES.get(kind, item["msg"])
+
+
+class ConfigError(Exception):
+    """Il file delle categorie non esiste o contiene errori."""
+
+
+def describe_errors(error: ValidationError, data: dict) -> list[str]:
+    """Traduce gli errori di Pydantic in frasi che indicano dove correggere il file.
+
+    Pydantic indica la posizione con una sequenza come
+    ("categorie", 2, "campi", 0, "tipo"): la trasformiamo in
+    "categoria 'cv', campo 1, tipo", più facile da ritrovare nel file.
+    """
+    messages = []
+    for item in error.errors():
+        place, node = [], data
+        for step in item["loc"]:
+            if isinstance(step, int) and isinstance(node, list):
+                node = node[step] if step < len(node) else {}
+                name = node.get("nome") if isinstance(node, dict) else None
+                label = "categoria" if place == ["categorie"] else "campo"
+                place[-1:] = [f"{label} '{name}'" if name else f"{label} {step + 1}"]
+            else:
+                place.append(str(step))
+                node = node.get(step, {}) if isinstance(node, dict) else {}
+        where = ", ".join(place) or "file"
+        messages.append(f"{where}: {translate(item)}")
+    return messages
+
+
 def load_config(path: str | Path) -> Config:
-    """Legge e valida il file di configurazione delle categorie."""
-    with open(path, encoding="utf-8") as file:
-        data = yaml.safe_load(file)
-    return Config.model_validate(data)
+    """Legge e valida il file di configurazione delle categorie.
+
+    Se il file non esiste, non è un YAML valido o contiene errori, solleva
+    ConfigError con un messaggio che spiega cosa correggere e dove.
+    """
+    path = Path(path)
+    if not path.exists():
+        raise ConfigError(f"Il file delle categorie {path} non esiste.")
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        raise ConfigError(f"{path} non è un file YAML valido:\n{error}") from error
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path} deve contenere l'elenco 'categorie'.")
+    try:
+        return Config.model_validate(data)
+    except ValidationError as error:
+        lines = "\n".join(f"  - {message}" for message in describe_errors(error, data))
+        raise ConfigError(f"Errori nel file {path}:\n{lines}") from error
+
+
+def main() -> None:
+    """Controlla un file delle categorie e ne mostra il contenuto.
+
+    Uso: python -m document_pipeline.config [file]   (default: categorie.yaml)
+    """
+    import sys
+
+    path = sys.argv[1] if len(sys.argv) > 1 else "categorie.yaml"
+    try:
+        config = load_config(path)
+    except ConfigError as error:
+        raise SystemExit(str(error))
+    print(f"{path}: {len(config.categorie)} categorie, nessun errore.")
+    for category in config.categorie:
+        fields = ", ".join(
+            field.nome + ("*" if field.obbligatorio else "") for field in category.campi
+        )
+        print(f"  {category.nome:<20} {fields or '(nessun campo)'}")
+    print("  (* = campo obbligatorio)")
+
+
+if __name__ == "__main__":
+    main()

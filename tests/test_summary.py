@@ -76,3 +76,12 @@ def test_file_bloccato_non_ferma_il_programma(tmp_path, config, monkeypatch, cap
 
     assert not ok
     assert "chiudilo e rilancia" in caplog.text
+
+
+def test_categorie_tolte_dal_file_segnalate(tmp_path, config, caplog):
+    registry = Registry(tmp_path / "registro.json")
+    registry.add("a", entry("vecchio.txt", "preventivi"))
+
+    write_summary(registry, config, tmp_path / "riepilogo.xlsx")
+
+    assert "categorie non più configurate (preventivi)" in caplog.text
