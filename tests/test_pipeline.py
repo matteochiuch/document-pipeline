@@ -113,3 +113,23 @@ def test_documento_incompleto_archiviato_e_contato(tmp_path):
     assert summary["elaborati"] == 1
     assert summary["da_completare"] == 1
     assert (archive / "fatture" / "fattura.txt").exists()
+
+
+def test_documento_quasi_vuoto_va_in_revisione(tmp_path, caplog):
+    def fattura_vuota(text: str) -> ClassificationResult:
+        return ClassificationResult(
+            category="fatture", confidence=Confidence.ALTA, reason="finto",
+            missing=["numero", "totale"], too_many_missing=True,
+        )
+
+    inbox, archive = tmp_path / "inbox", tmp_path / "archive"
+    write(inbox, "fattura.txt", b"FATTURA")
+
+    with caplog.at_level(logging.WARNING):
+        summary = process_inbox(
+            inbox, archive, Registry(tmp_path / "registro.json"), fattura_vuota
+        )
+
+    assert summary["da_controllare"] == 1
+    assert (archive / "da_controllare" / "fattura.txt").exists()
+    assert "mancano troppi dati obbligatori" in caplog.text

@@ -21,7 +21,8 @@ class ClassificationResult(BaseModel):
     La categoria è il nome di una delle categorie del file di configurazione.
     extracted contiene i dati estratti dal documento (vuoto se non ce ne sono),
     calculated i nomi dei campi calcolati dal modello invece che letti, e
-    missing i nomi dei campi obbligatori che il documento non riporta.
+    missing i nomi dei campi obbligatori che il documento non riporta;
+    too_many_missing è True se ne manca più della metà.
     """
 
     category: str
@@ -30,11 +31,13 @@ class ClassificationResult(BaseModel):
     extracted: dict[str, Any] = {}
     calculated: list[str] = []
     missing: list[str] = []
+    too_many_missing: bool = False
 
     @property
     def needs_review(self) -> bool:
-        """True se il documento deve essere controllato da una persona."""
-        return self.confidence != Confidence.ALTA
+        """True se il documento deve essere controllato da una persona:
+        il classificatore non è sicuro, oppure mancano troppi dati obbligatori."""
+        return self.confidence != Confidence.ALTA or self.too_many_missing
 
     @property
     def incomplete(self) -> bool:

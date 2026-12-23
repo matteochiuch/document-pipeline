@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from document_pipeline.models import ClassificationResult, RegistryEntry
+from document_pipeline.models import ClassificationResult, Confidence, RegistryEntry
 from document_pipeline.registry import Registry
 
 logger = logging.getLogger(__name__)
@@ -60,10 +60,11 @@ def process_inbox(
     se non si riesce a leggerlo lo sposta tra gli errori; altrimenti lo
     classifica con il classificatore indicato e lo sposta nella cartella
     della sua categoria, oppure tra i documenti da controllare se il
-    classificatore non è sicuro. I documenti archiviati a cui mancano dati
-    obbligatori vengono contati come "da completare". Se è indicato un
-    cross_checker, il suo parere viene confrontato con quello del
-    classificatore e un eventuale disaccordo finisce nel log.
+    classificatore non è sicuro o se mancano troppi dati obbligatori.
+    I documenti archiviati a cui mancano alcuni dati obbligatori vengono
+    contati come "da completare". Se è indicato un cross_checker, il suo
+    parere viene confrontato con quello del classificatore e un eventuale
+    disaccordo finisce nel log.
     Restituisce un riepilogo dei conteggi.
     """
     summary = {
@@ -104,7 +105,11 @@ def process_inbox(
 
         if result.needs_review:
             move_to(path, archive / REVIEW_FOLDER)
-            logger.warning("[da controllare] %s (%s)", path.name, result.reason)
+            why = (
+                result.reason if result.confidence != Confidence.ALTA
+                else "mancano troppi dati obbligatori"
+            )
+            logger.warning("[da controllare] %s (%s)", path.name, why)
             summary["da_controllare"] += 1
         else:
             move_to(path, archive / result.category)

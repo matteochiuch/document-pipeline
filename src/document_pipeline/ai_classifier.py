@@ -2,6 +2,7 @@
 
 import logging
 import os
+from dataclasses import dataclass
 
 import anthropic
 from dotenv import load_dotenv
@@ -28,12 +29,16 @@ Indica quanto sei sicuro della categoria:
 - alta: il tipo di documento è chiaro;
 - media: è probabile, ma qualche elemento fa pensare a un'altra categoria;
 - bassa: sei incerto, il documento va controllato da una persona.
-La confidenza riguarda SOLO la categoria. Un documento incompleto, a cui
-mancano dati, ha comunque confidenza alta se il suo tipo è chiaro.
 Non usare "alta" se hai dubbi sulla categoria: un documento controllato da
 una persona costa poco, un documento archiviato nel posto sbagliato costa molto.
 
-Nella motivazione spiega in una frase gli elementi su cui ti basi.
+Importante: la confidenza riguarda SOLO il tipo di documento, non la
+completezza dei dati. I dati mancanti li controlla il programma, non tu.
+Esempio: un testo intitolato "Fattura n. 88" con un totale da pagare, ma
+senza fornitore né data, è chiaramente una fattura: confidenza alta.
+
+Nella motivazione spiega in una frase breve perché il documento appartiene a
+quella categoria. Non elencare i dati mancanti.
 
 Compila poi gli altri campi dello strumento con i dati del documento:
 - riporta i dati scritti nel documento, senza inventarli;
@@ -50,7 +55,10 @@ Compila poi gli altri campi dello strumento con i dati del documento:
 # I campi presenti in ogni strumento, qualunque sia la categoria.
 COMMON_PROPERTIES = {
     "confidence": {"type": "string", "enum": [c.value for c in Confidence]},
-    "reason": {"type": "string", "description": "Motivazione in una frase"},
+    "reason": {
+        "type": "string",
+        "description": "Perché il documento appartiene a questa categoria, in una frase",
+    },
     "calculated_fields": {
         "type": "array",
         "items": {"type": "string"},
@@ -81,6 +89,33 @@ def build_tools(config: Config) -> list[dict]:
             },
         })
     return tools
+
+
+@dataclass
+class TokenUsage:
+    """I token usati, divisi per tipo: ogni tipo ha un prezzo diverso.
+
+    input:       token in ingresso pagati a prezzo pieno
+    cache_write: token scritti nella cache (poco più del prezzo pieno)
+    cache_read:  token letti dalla cache (circa un decimo del prezzo pieno)
+    output:      token in uscita (i più cari)
+    """
+
+    calls: int = 0
+    input: int = 0
+    cache_write: int = 0
+    cache_read: int = 0
+    output: int = 0
+
+    def add(self, usage) -> None:
+        """Aggiunge i token di una risposta dell'API."""
+        if usage is None:
+            return
+        self.calls += 1
+        self.input += usage.input_tokens
+        self.cache_write += getattr(usage, "cache_creation_input_tokens", 0) or 0
+        self.cache_read += getattr(usage, "cache_read_input_tokens", 0) or 0
+        self.output += usage.output_tokens
 
 
 def load_api_key() -> None:
@@ -118,24 +153,29 @@ class AIClassifier:
         self.required = {
             category.nome: category.required_fields for category in config.categorie
         }
-        # Contatori dei token usati, per stimare il costo.
-        self.input_tokens = 0
-        self.output_tokens = 0
+        # Istruzioni con un "segnalibro" per la cache: strumenti e istruzioni
+        # sono uguali per ogni documento, quindi vengono memorizzati dall'API
+        # e dalla seconda chiamata costano molto meno. Il documento, che
+        # cambia ogni volta, viene dopo il segnalibro e non è memorizzato.
+        self.system = [{
+            "type": "text",
+            "text": SYSTEM_PROMPT,
+            "cache_control": {"type": "ephemeral"},
+        }]
+        # Contatori dei token usati, per misurare il costo.
+        self.usage = TokenUsage()
 
     def __call__(self, text: str) -> ClassificationResult:
         try:
             response = self.client.messages.create(
                 model=self.model,
                 max_tokens=2000,
-                system=SYSTEM_PROMPT,
+                system=self.system,
                 tools=self.tools,
                 tool_choice={"type": "any"},  # obbligatorio usare uno strumento
                 messages=[{"role": "user", "content": text[:MAX_CHARS]}],
             )
-            usage = getattr(response, "usage", None)
-            if usage is not None:
-                self.input_tokens += usage.input_tokens
-                self.output_tokens += usage.output_tokens
+            self.usage.add(getattr(response, "usage", None))
 
             tool_use = next(b for b in response.content if b.type == "tool_use")
             if tool_use.name not in self.data_models:
@@ -168,12 +208,14 @@ class AIClassifier:
                 "reason": f"{result.reason} (dati estratti non validi)",
             })
         extracted = data.model_dump(mode="json")
+        required = self.required[result.category]
+        missing = [name for name in required if extracted.get(name) in (None, [])]
         return result.model_copy(update={
             "extracted": extracted,
             # Teniamo solo i nomi di campi che esistono davvero.
             "calculated": [name for name in calculated if name in extracted],
-            "missing": [
-                name for name in self.required[result.category]
-                if extracted.get(name) in (None, [])
-            ],
+            "missing": missing,
+            # Se manca più della metà dei dati obbligatori, il documento
+            # è probabilmente inutile: lo decide una persona.
+            "too_many_missing": len(missing) > len(required) / 2,
         })

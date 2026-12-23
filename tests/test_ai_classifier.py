@@ -9,11 +9,11 @@ from document_pipeline.models import Confidence
 class FakeClient:
     """Imita il client di Anthropic: restituisce sempre la risposta preparata."""
 
-    def __init__(self, tool: str, answer: dict) -> None:
+    def __init__(self, tool: str, answer: dict, usage=None) -> None:
         self.calls = []
         block = SimpleNamespace(type="tool_use", name=tool, input=answer)
         self.messages = SimpleNamespace(create=self._create)
-        self._response = SimpleNamespace(content=[block])
+        self._response = SimpleNamespace(content=[block], usage=usage)
 
     def _create(self, **kwargs):
         self.calls.append(kwargs)
@@ -120,3 +120,45 @@ def test_campi_obbligatori_mancanti(config):
     assert not result.needs_review
     assert result.incomplete
     assert result.missing == ["numero"]
+
+
+def test_istruzioni_con_segnalibro_per_la_cache(config):
+    client = FakeClient("altro", {"confidence": "alta", "reason": "x"})
+
+    AIClassifier(config, client=client, model="m")("DOCUMENTO-DI-PROVA")
+
+    system = client.calls[0]["system"]
+    assert system[-1]["cache_control"] == {"type": "ephemeral"}
+    # Il documento non deve stare nella parte memorizzata, ma nel messaggio.
+    assert "DOCUMENTO-DI-PROVA" not in system[-1]["text"]
+    assert client.calls[0]["messages"][0]["content"] == "DOCUMENTO-DI-PROVA"
+
+
+def test_token_contati_per_tipo(config):
+    usage = SimpleNamespace(
+        input_tokens=100, cache_creation_input_tokens=0,
+        cache_read_input_tokens=2000, output_tokens=50,
+    )
+    client = FakeClient("altro", {"confidence": "alta", "reason": "x"}, usage=usage)
+    classifier = AIClassifier(config, client=client, model="m")
+
+    classifier("uno")
+    classifier("due")
+
+    assert classifier.usage.calls == 2
+    assert classifier.usage.input == 200
+    assert classifier.usage.cache_read == 4000
+    assert classifier.usage.output == 100
+
+
+def test_troppi_dati_obbligatori_mancanti_vanno_in_revisione(config):
+    client = FakeClient("fatture", {
+        "confidence": "alta", "reason": "x",
+        "numero": None, "data": "2026-11-03", "totale": None,
+    })
+
+    result = AIClassifier(config, client=client, model="m")("Fattura")
+
+    assert result.missing == ["numero", "totale"]
+    assert result.too_many_missing
+    assert result.needs_review

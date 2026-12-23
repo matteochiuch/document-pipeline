@@ -84,6 +84,19 @@ def print_report(report: EvaluationReport) -> None:
         print(f"  - {description}")
 
 
+def print_usage(usage) -> None:
+    """Stampa i token usati, in totale e per documento."""
+    per_call = max(usage.calls, 1)
+    print(f"Token usati ({usage.calls} chiamate)      totale   per documento")
+    for label, value in [
+        ("ingresso a prezzo pieno", usage.input),
+        ("scritti in cache", usage.cache_write),
+        ("letti dalla cache", usage.cache_read),
+        ("in uscita", usage.output),
+    ]:
+        print(f"  {label:<26} {value:>8} {value / per_call:>12.0f}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="document-pipeline-evaluate",
@@ -121,10 +134,7 @@ def main() -> None:
     print(f"Classificatore: AI ({classifier.model})")
     print_report(evaluate(Path(args.dataset), classifier, config.names))
     print()
-    print(
-        f"Token usati: {classifier.input_tokens} in ingresso, "
-        f"{classifier.output_tokens} in uscita"
-    )
+    print_usage(classifier.usage)
 
 
 if __name__ == "__main__":

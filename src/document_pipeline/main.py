@@ -70,6 +70,13 @@ def main() -> None:
         summary["elaborati"], summary["da_completare"], summary["da_controllare"],
         summary["duplicati"], summary["errori"],
     )
+    if args.ai:
+        usage = classifier.usage
+        logger.info(
+            "Token: %d in ingresso, %d scritti in cache, %d letti dalla cache, "
+            "%d in uscita (%d chiamate).",
+            usage.input, usage.cache_write, usage.cache_read, usage.output, usage.calls,
+        )
 
 
 if __name__ == "__main__":
