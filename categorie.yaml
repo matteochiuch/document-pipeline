@@ -1,0 +1,30 @@
+# Categorie dei documenti.
+#
+# Per ogni categoria:
+#   nome:          usato come nome della cartella di archivio
+#                  (solo lettere minuscole, numeri e trattino basso)
+#   descrizione:   spiega al modello AI che tipo di documento è;
+#                  più è precisa, meglio il modello classifica
+#   parole_chiave: facoltative, usate solo dal classificatore a regole
+#
+# La categoria "altro" esiste sempre, anche se non è elencata qui:
+# raccoglie i documenti che non rientrano in nessuna categoria.
+
+categorie:
+  - nome: fatture
+    descrizione: >-
+      Fatture, note di credito e ricevute fiscali emesse da un fornitore,
+      in qualunque lingua (anche "invoice").
+    parole_chiave: [fattura, totale, iva]
+
+  - nome: cv
+    descrizione: >-
+      Curriculum vitae, resume e candidature che descrivono il profilo
+      professionale di una persona, anche se scritti in forma discorsiva.
+    parole_chiave: [curriculum, competenze, esperienza]
+
+  - nome: contratti
+    descrizione: >-
+      Contratti e accordi firmati tra due o più parti (fornitura, servizio,
+      locazione, riservatezza...), anche se citano fatture o importi.
+    parole_chiave: [contratto, durata, oggetto]
