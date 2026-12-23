@@ -1,28 +1,30 @@
 # document-pipeline
 
-Pipeline in Python che classifica i documenti di una cartella, ne estrae i
-dati e li archivia, con un riepilogo in Excel. Le categorie e i dati da
-estrarre si personalizzano in un file di configurazione.
+**English** | [Italiano](README.it.md)
 
-Progetto di studio: tutti i documenti di esempio sono sintetici.
+A Python pipeline that classifies the documents in a folder, extracts their
+data and archives them, with an Excel summary. Document categories and the
+data to extract are defined in a configuration file.
 
-## Cosa fa
+This is a study project: all sample documents are synthetic.
 
-1. Legge i file `.txt` della cartella `data/inbox`.
-2. Riconosce i duplicati dal contenuto (impronta SHA-256), anche se hanno nomi diversi.
-3. Classifica ogni documento in una delle categorie configurate ed estrae i
-   suoi dati: con un modello AI di Anthropic (`--ai`) oppure, in modo molto
-   più limitato, con regole a parole chiave.
-4. Archivia ogni documento nella cartella della sua categoria in `data/archive`,
-   con accanto un file JSON con i suoi dati. Due documenti diversi con lo
-   stesso nome non si sovrascrivono: il secondo diventa `nome_2.txt`.
-5. Manda in `da_controllare` i documenti su cui il classificatore non è sicuro
-   e quelli a cui mancano troppi dati obbligatori.
-6. Segna come "da completare" i documenti a cui manca qualche dato obbligatorio.
-7. Manda in `errori` i file che non riesce a leggere, senza fermarsi.
-8. Aggiorna il riepilogo `data/archive/riepilogo.xlsx`.
+## What it does
 
-## Installazione
+1. Reads the `.txt` files in `data/inbox`.
+2. Detects duplicates by content (SHA-256 hash), even when file names differ.
+3. Classifies each document into one of the configured categories and
+   extracts its data, either with an Anthropic AI model (`--ai`) or, in a
+   much more limited way, with keyword rules.
+4. Archives each document in its category folder under `data/archive`, with a
+   JSON file next to it containing its data. Two different documents with the
+   same name never overwrite each other: the second one becomes `name_2.txt`.
+5. Sends to `da_controllare` (to review) the documents the classifier is not
+   sure about, and those missing most of their required data.
+6. Flags as "to complete" the documents missing some required data.
+7. Moves unreadable files to `errori` (errors) without stopping.
+8. Updates the summary `data/archive/riepilogo.xlsx`.
+
+## Installation
 
 ```bash
 git clone https://github.com/matteochiuch/document-pipeline.git
@@ -32,9 +34,9 @@ source .venv/Scripts/activate
 pip install -e .
 ```
 
-Su macOS e Linux il venv si attiva con `source .venv/bin/activate`.
+On macOS and Linux, activate the virtual environment with `source .venv/bin/activate`.
 
-## Utilizzo
+## Usage
 
 ```bash
 mkdir -p data/inbox
@@ -42,16 +44,16 @@ cp examples/*.txt data/inbox/
 python -m document_pipeline.main --ai
 ```
 
-### Opzioni
+### Options
 
-- `--ai`: classifica ed estrae i dati con il modello AI (senza, usa le regole).
-- `--config FILE`: usa un altro file delle categorie (default: `categorie.yaml`).
-- `--data-dir CARTELLA`: usa un'altra cartella dei dati (default: `data`).
-- `-v`, `--verbose`: mostra a schermo anche i messaggi di dettaglio.
+- `--ai`: classify and extract data with the AI model (without it, keyword rules are used).
+- `--config FILE`: use another categories file (default: `categorie.yaml`).
+- `--data-dir FOLDER`: use another data folder (default: `data`).
+- `-v`, `--verbose`: also show detailed messages on screen.
 
-Ogni esecuzione aggiunge i suoi messaggi a `data/logs/pipeline.log`.
+Each run appends its messages to `data/logs/pipeline.log`.
 
-## Cosa produce
+## Output
 
 ```
 data/archive/
@@ -64,109 +66,103 @@ data/archive/
 └── da_controllare/
 ```
 
-- **Un file JSON accanto a ogni documento**, con categoria, confidenza,
-  motivazione, dati estratti, campi calcolati e campi mancanti.
-- **Un Excel di riepilogo** con un foglio per categoria (sempre presente,
-  anche se vuoto) e uno per i documenti da controllare. Ogni foglio ha una
-  colonna per campo, un link che apre il documento, la colonna "Da completare"
-  e le celle con valori **calcolati** dal modello colorate in giallo. Date e
-  importi sono valori veri: si possono ordinare, filtrare e sommare.
-  L'Excel viene rigenerato a ogni esecuzione con tutto l'archivio: se è aperto,
-  il programma avvisa di chiuderlo.
+- **A JSON file next to each document**, with category, confidence, reason,
+  extracted data, calculated fields and missing fields.
+- **An Excel summary** with one sheet per category (always present, even when
+  empty) and one for the documents to review. Each sheet has one column per
+  field, a link that opens the document, a "to complete" column, and the
+  values **calculated** by the model highlighted in yellow. Dates and amounts
+  are real values: they can be sorted, filtered and summed. The summary is
+  rebuilt with the whole archive at every run; if it is open in Excel, the
+  program asks to close it.
 
-## Personalizzare le categorie
+## Customizing the categories
 
-Le categorie sono nel file `categorie.yaml`, che si può modificare liberamente:
-aggiungere, togliere o cambiare categorie e campi. Per ogni categoria si
-indicano un nome, una descrizione per il modello AI e i campi da estrarre,
-ciascuno con un tipo (`testo`, `data`, `importo`, `numero`, `elenco`, `si_no`),
-una descrizione facoltativa e l'indicazione se è obbligatorio.
+Categories are defined in `categorie.yaml`, which can be freely edited to add,
+remove or change categories and fields. Each category has a name, a
+description for the AI model and the fields to extract. Each field has a type
+(`testo` text, `data` date, `importo` amount, `numero` number, `elenco` list,
+`si_no` yes/no), an optional description and a flag for required fields.
 
-Dopo ogni modifica, controlla il file:
+After every change, check the file:
 
 ```bash
 python -m document_pipeline.config
 ```
 
-Gli errori vengono spiegati in italiano, con la posizione nel file. Il file di
-default contiene 14 categorie: fatture, note spese, estratti conto, preventivi,
-ordini di acquisto, DDT, contratti, polizze, CV, buste paga, documenti
-d'identità, certificati, verbali e altro.
+Errors are explained (in Italian) with their position in the file. The default
+file contains 14 categories for a typical company: invoices, expense receipts,
+bank statements, quotes, purchase orders, delivery notes, contracts, insurance
+policies, CVs, payslips, identity documents, certificates, minutes and other.
 
-Consigli per le descrizioni:
-- conviene scrivere anche cosa **non** appartiene a una categoria
-  (per esempio "i preventivi non sono fatture");
-- nei campi, la descrizione serve a togliere ambiguità
-  (per esempio "solo il nome del ruolo, senza l'azienda") e a permettere o
-  vietare i calcoli ("non calcolarlo dai movimenti").
+Tips for writing descriptions:
+- say what does **not** belong to a category
+  (for example "quotes are not invoices");
+- use field descriptions to remove ambiguity
+  (for example "only the job title, without the company") and to allow or
+  forbid calculations ("do not calculate it from the transactions").
 
-## Classificazione ed estrazione con l'AI
+## AI classification and extraction
 
-### Configurazione
+### Setup
 
-1. Crea una chiave API su [console.anthropic.com](https://console.anthropic.com).
-2. Copia il modello di configurazione e inserisci la tua chiave nel file `.env`:
+1. Create an API key at [console.anthropic.com](https://console.anthropic.com).
+2. Copy the configuration template and add your key to `.env`:
 
 ```bash
 cp .env.example .env
 ```
 
-Il file `.env` resta solo sul tuo computer ed è escluso da Git. Il modello di
-default è `claude-haiku-5-5`; si può cambiare con la variabile
-`DOCUMENT_PIPELINE_MODEL` nel file `.env`.
+The `.env` file stays on your computer and is excluded from Git. The default
+model is `claude-haiku-5-5`; it can be changed with the
+`DOCUMENT_PIPELINE_MODEL` variable in `.env`.
 
-### Come funziona
+### How it works
 
-- **Una chiamata per documento.** Il modello riceve uno "strumento" per ogni
-  categoria, con i campi da compilare: scegliendo lo strumento classifica il
-  documento, compilandolo ne estrae i dati.
-- **Il modello dichiara quanto è sicuro** della categoria (alta, media, bassa)
-  e il perché. Va in revisione solo ciò su cui è incerto.
-- **Solo dati scritti nel documento.** Il modello può calcolare un dato con
-  un'operazione aritmetica su numeri o date scritti (per esempio l'imponibile
-  da totale e aliquota) e deve dichiararlo; non deve mai dedurre dati con un
-  ragionamento. Se un dato non c'è, il campo resta vuoto.
-- **I dati vengono controllati** con Pydantic: una data che non è una data o un
-  importo che non è un numero mandano il documento in revisione.
-- **Nessun documento viene perso**: se la chiamata fallisce, il documento va
-  in revisione.
-- **Le regole fanno da controllo incrociato**: un disaccordo con il modello
-  viene solo registrato nel log.
-- **Prompt caching**: istruzioni e strumenti, uguali per ogni documento,
-  vengono memorizzati dall'API e dalla seconda chiamata costano circa un
-  decimo.
+- **One API call per document.** The model receives one "tool" per category,
+  with the fields to fill in: choosing the tool classifies the document,
+  filling it in extracts the data.
+- **The model states how confident it is** about the category (high, medium,
+  low) and why. Only what the model is unsure about goes to review.
+- **Only data written in the document.** The model may calculate a value with
+  arithmetic on numbers or dates written in the document (for example the net
+  amount from the total and the VAT rate) and must declare it; it must never
+  infer data through reasoning. If a value is missing, the field stays empty.
+- **Extracted data is validated** with Pydantic: a date that is not a date or
+  an amount that is not a number sends the document to review.
+- **No document is ever lost**: if the API call fails, the document goes to review.
+- **Keyword rules act as a cross-check**: disagreements with the model are only logged.
+- **Prompt caching**: instructions and tools, identical for every document,
+  are cached by the API and cost about a tenth from the second call on.
 
-### Costi
+### Costs
 
-Con `claude-haiku-5-5` e le 14 categorie di default, sul set di prova, ogni
-documento usa circa 8.100 token letti dalla cache, 300 in ingresso e 300 in
-uscita: circa **0,03 centesimi di dollaro a documento**, cioè circa 30
-centesimi ogni 1.000 documenti.
+With `claude-haiku-5-5` and the 14 default categories, on the test set each
+document uses about 8,100 cached tokens, 300 input tokens and 300 output
+tokens: about **$0.0003 per document**, or about $0.30 per 1,000 documents.
 
 ### Privacy
 
-Con `--ai` il testo dei documenti viene inviato all'API di Anthropic. Il
-riepilogo Excel raccoglie in un solo file i dati di tutti i documenti, compresi
-quelli personali (buste paga, documenti d'identità...): va protetto come un
-archivio riservato.
+With `--ai`, the text of the documents is sent to the Anthropic API. The Excel
+summary gathers the data of all documents in a single file, including personal
+data (payslips, identity documents...): protect it like a confidential archive.
 
-## Test
+## Tests
 
 ```bash
 pip install -e ".[dev]"
 pytest -v
 ```
 
-I test non chiamano l'API: il classificatore AI viene provato con un client finto.
+Tests never call the API: the AI classifier is tested with a fake client.
 
-## Valutazione
+## Evaluation
 
-La cartella `evaluation/` contiene un set di prova di 37 documenti sintetici,
-in una sottocartella per categoria, compresi casi di confine tra categorie
-simili (una ricevuta di taxi, un'offerta con lo spazio per la firma, una
-conferma d'ordine...). Accanto ai documenti, i file `.atteso.json` contengono
-i valori attesi dei dati; più risposte accettabili si scrivono come
-`{"oppure": [...]}`.
+The `evaluation/` folder contains a test set of 37 synthetic documents, in one
+subfolder per category, including edge cases between similar categories (a
+taxi receipt, a quote with a signature line, an order confirmation...). Next
+to the documents, `.atteso.json` files contain the expected values of the
+data; several acceptable answers are written as `{"oppure": [...]}`.
 
 ```bash
 python -m document_pipeline.evaluate
@@ -174,26 +170,35 @@ python -m document_pipeline.evaluate --ai
 python -m document_pipeline.evaluate --ai --model claude-sonnet-5-5
 ```
 
-Il rapporto misura:
-- la **classificazione**: accuratezza ed **errori silenziosi**, cioè documenti
-  classificati male con confidenza alta, che non passerebbero dalla revisione;
-- l'**estrazione**: campi giusti e tre tipi di errore, dal più grave al meno
-  grave: dati **inventati** (il documento non li contiene), **sbagliati** e
-  **mancati**;
-- i **token** usati, divisi per tipo.
+The report measures:
+- **classification**: accuracy and **silent errors**, documents with the wrong
+  category and high confidence, which would not be sent to human review;
+- **extraction**: correct fields and three kinds of errors, from the most to
+  the least severe: **invented** values (not in the document), **wrong** values
+  and **missed** values;
+- the **tokens** used, by type.
 
-| Classificatore | Classificazione | Errori silenziosi | Campi giusti | Dati inventati |
-|---|---|---|---|---|
-| Regole | 20/37 (54%) | 5 | 28/123 (23%) | 0 |
-| AI (claude-haiku-5-5) | 37/37 (100%) | 0 | 202/202 (100%) | 0 |
+### Results
 
-## Limiti noti
+**Classification**
 
-- Il set di prova è piccolo e sintetico, e le descrizioni delle categorie sono
-  state migliorate guardando i suoi errori: i risultati vanno confermati su
-  documenti reali e mai visti.
-- I modelli linguistici non sono affidabili con l'aritmetica a più passaggi:
-  i controlli di coerenza sui dati calcolati sono ancora da fare.
-- Vengono letti solo file di testo (`.txt`); PDF e scansioni non ancora.
-- Gli importi sono numeri decimali (`float`), non `Decimal`: vanno bene per
-  analisi e riepiloghi, non per calcoli contabili esatti.
+| Classifier               | Correct        | Silent errors |
+|--------------------------|----------------|---------------|
+| Keyword rules (baseline) | 20 / 37 (54%)  | 5             |
+| AI (claude-haiku-5-5)    | 37 / 37 (100%) | 0             |
+
+**Data extraction (AI)**
+
+202 fields checked: 202 correct, 0 invented, 0 wrong, 0 missed.
+
+## Known limitations
+
+- The test set is small and synthetic, and the category descriptions were
+  improved by looking at its errors: results must be confirmed on real,
+  unseen documents.
+- Language models are not reliable at multi-step arithmetic: consistency
+  checks on calculated values are still to be done.
+- Only text files (`.txt`) are read; PDFs and scans are not supported yet.
+- Amounts are floats, not `Decimal`: fine for analysis and summaries, not for
+  exact accounting.
+- The program's messages, the categories file and the code comments are in Italian.
