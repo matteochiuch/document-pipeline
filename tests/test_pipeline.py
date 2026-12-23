@@ -3,7 +3,10 @@
 import logging
 from pathlib import Path
 
-from document_pipeline.models import Category, ClassificationResult, Confidence
+import pytest
+
+from document_pipeline.classifier import RulesClassifier
+from document_pipeline.models import ClassificationResult, Confidence
 from document_pipeline.pipeline import process_inbox
 from document_pipeline.registry import Registry
 
@@ -13,12 +16,17 @@ def write(folder: Path, name: str, content: bytes) -> None:
     (folder / name).write_bytes(content)
 
 
-def test_documenti_archiviati_per_categoria(tmp_path):
+@pytest.fixture
+def rules(config):
+    return RulesClassifier(config)
+
+
+def test_documenti_archiviati_per_categoria(tmp_path, rules):
     inbox, archive = tmp_path / "inbox", tmp_path / "archive"
     write(inbox, "fattura.txt", b"FATTURA N. 1 - Totale 10 EUR")
     write(inbox, "appunti.txt", b"lista della spesa")
 
-    summary = process_inbox(inbox, archive, Registry(tmp_path / "registro.json"))
+    summary = process_inbox(inbox, archive, Registry(tmp_path / "registro.json"), rules)
 
     assert summary == {"elaborati": 1, "da_controllare": 1, "duplicati": 0, "errori": 0}
     assert (archive / "fatture" / "fattura.txt").exists()
@@ -26,44 +34,43 @@ def test_documenti_archiviati_per_categoria(tmp_path):
     assert list(inbox.iterdir()) == []
 
 
-def test_duplicato_riconosciuto_dal_contenuto(tmp_path):
+def test_duplicato_riconosciuto_dal_contenuto(tmp_path, rules):
     inbox, archive = tmp_path / "inbox", tmp_path / "archive"
     registry = Registry(tmp_path / "registro.json")
 
     write(inbox, "fattura.txt", b"FATTURA N. 1 - Totale 10 EUR")
-    process_inbox(inbox, archive, registry)
+    process_inbox(inbox, archive, registry, rules)
 
     write(inbox, "copia.txt", b"FATTURA N. 1 - Totale 10 EUR")
-    summary = process_inbox(inbox, archive, registry)
+    summary = process_inbox(inbox, archive, registry, rules)
 
     assert summary["duplicati"] == 1
     assert (archive / "duplicati" / "copia.txt").exists()
 
 
-def test_file_illeggibile_non_blocca_la_pipeline(tmp_path):
+def test_file_illeggibile_non_blocca_la_pipeline(tmp_path, rules):
     inbox, archive = tmp_path / "inbox", tmp_path / "archive"
     write(inbox, "rotto.txt", b"\xff\xfe\x00\x81")
     write(inbox, "fattura.txt", b"FATTURA N. 1 - Totale 10 EUR")
 
-    summary = process_inbox(inbox, archive, Registry(tmp_path / "registro.json"))
+    summary = process_inbox(inbox, archive, Registry(tmp_path / "registro.json"), rules)
 
     assert summary["errori"] == 1
     assert summary["elaborati"] == 1
     assert (archive / "errori" / "rotto.txt").exists()
 
 
-def test_classificatore_alternativo_e_controllo_incrociato(tmp_path, caplog):
+def test_classificatore_alternativo_e_controllo_incrociato(tmp_path, rules, caplog):
     def sempre_cv(text: str) -> ClassificationResult:
-        return ClassificationResult(
-            category=Category.CV, confidence=Confidence.ALTA, reason="finto"
-        )
+        return ClassificationResult(category="cv", confidence=Confidence.ALTA, reason="finto")
 
     inbox, archive = tmp_path / "inbox", tmp_path / "archive"
     write(inbox, "fattura.txt", b"FATTURA N. 1 - Totale 10 EUR")
 
     with caplog.at_level(logging.INFO):
         process_inbox(
-            inbox, archive, Registry(tmp_path / "registro.json"), classifier=sempre_cv
+            inbox, archive, Registry(tmp_path / "registro.json"),
+            classifier=sempre_cv, cross_checker=rules,
         )
 
     assert (archive / "cv" / "fattura.txt").exists()

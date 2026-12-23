@@ -1,16 +1,15 @@
 """Misura dell'accuratezza del classificatore su un set di prova.
 
-Il set di prova è una cartella con una sottocartella per categoria
-(fatture, cv, contratti, altro): il nome della sottocartella è la
-categoria giusta dei documenti che contiene.
+Il set di prova è una cartella con una sottocartella per categoria: il nome
+della sottocartella è la categoria giusta dei documenti che contiene.
 """
 
 import argparse
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from document_pipeline.classifier import classify as classify_with_rules
-from document_pipeline.models import Category
+from document_pipeline.classifier import RulesClassifier
+from document_pipeline.config import load_config
 from document_pipeline.pipeline import Classifier
 
 
@@ -31,27 +30,30 @@ class EvaluationReport:
 
 
 def evaluate(
-    dataset: Path, classifier: Classifier = classify_with_rules
+    dataset: Path, classifier: Classifier, categories: list[str]
 ) -> EvaluationReport:
-    """Classifica tutti i documenti del set di prova e confronta i risultati."""
+    """Classifica tutti i documenti del set di prova e confronta i risultati.
+
+    Vengono valutate solo le sottocartelle che corrispondono a una categoria.
+    """
     report = EvaluationReport()
 
-    for category in Category:
-        folder = dataset / category.value
+    for category in categories:
+        folder = dataset / category
         for path in sorted(folder.glob("*.txt")):
             result = classifier(path.read_text(encoding="utf-8"))
             ok = result.category == category
 
             report.total += 1
-            counts = report.per_category.setdefault(category.value, [0, 0])
+            counts = report.per_category.setdefault(category, [0, 0])
             counts[1] += 1
             if ok:
                 report.correct += 1
                 counts[0] += 1
             else:
                 description = (
-                    f"{category.value}/{path.name}: atteso {category.value}, "
-                    f"ottenuto {result.category.value} "
+                    f"{category}/{path.name}: atteso {category}, "
+                    f"ottenuto {result.category} "
                     f"(confidenza {result.confidence.value})"
                 )
                 report.errors.append(description)
@@ -92,6 +94,10 @@ def main() -> None:
         help="cartella del set di prova (default: evaluation)",
     )
     parser.add_argument(
+        "--config", default="categorie.yaml",
+        help="file delle categorie (default: categorie.yaml)",
+    )
+    parser.add_argument(
         "--ai", action="store_true",
         help="usa il classificatore AI invece delle regole",
     )
@@ -100,19 +106,20 @@ def main() -> None:
         help="modello AI da usare (default: quello del file .env, o claude-haiku-5-5)",
     )
     args = parser.parse_args()
+    config = load_config(args.config)
 
     if not args.ai:
         print("Classificatore: regole")
-        print_report(evaluate(Path(args.dataset)))
+        print_report(evaluate(Path(args.dataset), RulesClassifier(config), config.names))
         return
 
     # L'import è qui dentro perché serve solo con --ai.
     from document_pipeline.ai_classifier import AIClassifier, load_api_key
 
     load_api_key()
-    classifier = AIClassifier(model=args.model)
+    classifier = AIClassifier(config, model=args.model)
     print(f"Classificatore: AI ({classifier.model})")
-    print_report(evaluate(Path(args.dataset), classifier))
+    print_report(evaluate(Path(args.dataset), classifier, config.names))
     print()
     print(
         f"Token usati: {classifier.input_tokens} in ingresso, "

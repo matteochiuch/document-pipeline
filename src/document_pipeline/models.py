@@ -6,15 +6,6 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 
-class Category(str, Enum):
-    """Le categorie in cui può essere classificato un documento."""
-
-    FATTURE = "fatture"
-    CV = "cv"
-    CONTRATTI = "contratti"
-    ALTRO = "altro"
-
-
 class Confidence(str, Enum):
     """Quanto è sicuro il classificatore della sua risposta."""
 
@@ -24,9 +15,12 @@ class Confidence(str, Enum):
 
 
 class ClassificationResult(BaseModel):
-    """Il risultato della classificazione di un documento."""
+    """Il risultato della classificazione di un documento.
 
-    category: Category
+    La categoria è il nome di una delle categorie del file di configurazione.
+    """
+
+    category: str
     confidence: Confidence
     reason: str = Field(min_length=1, description="Breve motivazione della scelta")
 
@@ -40,7 +34,7 @@ class RegistryEntry(BaseModel):
     """Le informazioni salvate nel registro per ogni documento elaborato."""
 
     file: str
-    category: Category
+    category: str
     confidence: Confidence
     reason: str
     processed_at: datetime

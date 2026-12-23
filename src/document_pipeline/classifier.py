@@ -1,44 +1,54 @@
-"""Classificazione dei documenti tramite regole semplici."""
+"""Classificazione dei documenti tramite parole chiave."""
 
-from document_pipeline.models import Category, ClassificationResult, Confidence
-
-# Per ogni categoria, le parole chiave che la identificano.
-RULES: dict[Category, list[str]] = {
-    Category.FATTURE: ["fattura", "totale", "iva"],
-    Category.CV: ["curriculum", "competenze", "esperienza"],
-    Category.CONTRATTI: ["contratto", "durata", "oggetto"],
-}
+from document_pipeline.config import OTHER, Config
+from document_pipeline.models import ClassificationResult, Confidence
 
 
-def classify(text: str) -> ClassificationResult:
-    """Classifica un documento in base alle parole chiave che contiene.
+class RulesClassifier:
+    """Classificatore che cerca le parole chiave di ogni categoria.
 
-    La confidenza dipende da quante parole chiave sono state trovate
-    e da quanto la categoria migliore stacca la seconda.
+    Le parole chiave vengono dal file di configurazione; le categorie senza
+    parole chiave non vengono mai scelte da questo classificatore.
+    Si usa come una funzione: RulesClassifier(config)(testo).
     """
-    text = text.lower()
 
-    found: dict[Category, list[str]] = {
-        category: [word for word in keywords if word in text]
-        for category, keywords in RULES.items()
-    }
-    ranking = sorted(found.items(), key=lambda item: len(item[1]), reverse=True)
-    (best, best_words), (_, second_words) = ranking[0], ranking[1]
+    def __init__(self, config: Config) -> None:
+        self.rules = {
+            category.nome: category.parole_chiave
+            for category in config.categorie
+            if category.parole_chiave
+        }
 
-    if not best_words:
+    def __call__(self, text: str) -> ClassificationResult:
+        """Classifica un documento in base alle parole chiave che contiene.
+
+        La confidenza dipende da quante parole chiave sono state trovate
+        e da quanto la categoria migliore stacca la seconda.
+        """
+        text = text.lower()
+
+        found = {
+            category: [word for word in keywords if word in text]
+            for category, keywords in self.rules.items()
+        }
+        ranking = sorted(found.items(), key=lambda item: len(item[1]), reverse=True)
+        ranking.append((OTHER, []))  # così esiste sempre una "seconda" in classifica
+        (best, best_words), (_, second_words) = ranking[0], ranking[1]
+
+        if not best_words:
+            return ClassificationResult(
+                category=OTHER,
+                confidence=Confidence.BASSA,
+                reason="nessuna parola chiave trovata",
+            )
+
+        if len(best_words) >= 2 and len(best_words) > len(second_words):
+            confidence = Confidence.ALTA
+        else:
+            confidence = Confidence.MEDIA
+
         return ClassificationResult(
-            category=Category.ALTRO,
-            confidence=Confidence.BASSA,
-            reason="nessuna parola chiave trovata",
+            category=best,
+            confidence=confidence,
+            reason="parole chiave trovate: " + ", ".join(best_words),
         )
-
-    if len(best_words) >= 2 and len(best_words) > len(second_words):
-        confidence = Confidence.ALTA
-    else:
-        confidence = Confidence.MEDIA
-
-    return ClassificationResult(
-        category=best,
-        confidence=confidence,
-        reason="parole chiave trovate: " + ", ".join(best_words),
-    )

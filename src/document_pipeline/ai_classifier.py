@@ -7,7 +7,8 @@ import anthropic
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
-from document_pipeline.models import Category, ClassificationResult, Confidence
+from document_pipeline.config import OTHER, Config
+from document_pipeline.models import ClassificationResult, Confidence
 
 logger = logging.getLogger(__name__)
 
@@ -18,11 +19,10 @@ DEFAULT_MODEL = "claude-haiku-5-5"
 MAX_CHARS = 20_000
 
 SYSTEM_PROMPT = """Sei un assistente che classifica documenti aziendali.
-Le categorie possibili sono:
-- fatture: fatture, note di credito, ricevute fiscali, in qualunque lingua;
-- cv: curriculum, resume, candidature che descrivono il profilo di una persona;
-- contratti: contratti e accordi tra parti, anche se citano fatture o importi;
-- altro: tutto il resto (mail, appunti, promemoria, newsletter...).
+Per ogni categoria hai a disposizione uno strumento: usa lo strumento della
+categoria a cui appartiene il documento. Le descrizioni degli strumenti
+spiegano che tipo di documenti contiene ogni categoria.
+Se il documento non rientra in nessuna categoria, usa lo strumento "altro".
 
 Indica anche quanto sei sicuro:
 - alta: il tipo di documento è chiaro;
@@ -33,21 +33,31 @@ costa poco, un documento archiviato nel posto sbagliato costa molto.
 
 Nella motivazione spiega in una frase gli elementi su cui ti basi."""
 
-# Lo "strumento" che il modello deve usare per rispondere: il suo schema
-# obbliga la risposta ad avere esattamente questi campi e questi valori.
-TOOL = {
-    "name": "registra_classificazione",
-    "description": "Registra la classificazione del documento.",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "category": {"type": "string", "enum": [c.value for c in Category]},
-            "confidence": {"type": "string", "enum": [c.value for c in Confidence]},
-            "reason": {"type": "string", "description": "Motivazione in una frase"},
-        },
-        "required": ["category", "confidence", "reason"],
-    },
+# I campi presenti in ogni strumento, qualunque sia la categoria.
+COMMON_PROPERTIES = {
+    "confidence": {"type": "string", "enum": [c.value for c in Confidence]},
+    "reason": {"type": "string", "description": "Motivazione in una frase"},
 }
+
+
+def build_tools(config: Config) -> list[dict]:
+    """Costruisce uno strumento per ogni categoria della configurazione.
+
+    Il nome dello strumento è il nome della categoria: lo strumento che il
+    modello sceglie è la sua classificazione.
+    """
+    return [
+        {
+            "name": category.nome,
+            "description": category.descrizione,
+            "input_schema": {
+                "type": "object",
+                "properties": COMMON_PROPERTIES,
+                "required": ["confidence", "reason"],
+            },
+        }
+        for category in config.categorie
+    ]
 
 
 def load_api_key() -> None:
@@ -66,16 +76,18 @@ def load_api_key() -> None:
 class AIClassifier:
     """Classificatore che chiede la risposta a un modello di Anthropic.
 
-    Si usa come una funzione: AIClassifier()(testo) restituisce un
+    Si usa come una funzione: AIClassifier(config)(testo) restituisce un
     ClassificationResult, quindi si può passare alla pipeline al posto
     delle regole.
     """
 
-    def __init__(self, client=None, model: str | None = None) -> None:
+    def __init__(self, config: Config, client=None, model: str | None = None) -> None:
         # Se non riceve un client lo crea: la chiave viene letta dalla
         # variabile d'ambiente ANTHROPIC_API_KEY. Nei test si passa un client finto.
         self.client = client or anthropic.Anthropic()
         self.model = model or os.environ.get("DOCUMENT_PIPELINE_MODEL", DEFAULT_MODEL)
+        self.tools = build_tools(config)
+        self.categories = set(config.names)
         # Contatori dei token usati, per stimare il costo.
         self.input_tokens = 0
         self.output_tokens = 0
@@ -84,24 +96,29 @@ class AIClassifier:
         try:
             response = self.client.messages.create(
                 model=self.model,
-                max_tokens=300,
+                max_tokens=500,
                 system=SYSTEM_PROMPT,
-                tools=[TOOL],
-                tool_choice={"type": "tool", "name": TOOL["name"]},
+                tools=self.tools,
+                tool_choice={"type": "any"},  # obbligatorio usare uno strumento
                 messages=[{"role": "user", "content": text[:MAX_CHARS]}],
             )
             usage = getattr(response, "usage", None)
             if usage is not None:
                 self.input_tokens += usage.input_tokens
                 self.output_tokens += usage.output_tokens
+
             tool_use = next(b for b in response.content if b.type == "tool_use")
-            return ClassificationResult.model_validate(tool_use.input)
-        except (anthropic.APIError, StopIteration, ValidationError) as error:
+            if tool_use.name not in self.categories:
+                raise ValueError(f"categoria sconosciuta: {tool_use.name}")
+            return ClassificationResult.model_validate(
+                {"category": tool_use.name, **tool_use.input}
+            )
+        except (anthropic.APIError, StopIteration, ValidationError, ValueError) as error:
             # Se qualcosa va storto il documento non si perde: va in revisione.
             logger.error("Classificazione AI non riuscita: %s", error)
             logger.debug("Dettagli dell'errore", exc_info=True)
             return ClassificationResult(
-                category=Category.ALTRO,
+                category=OTHER,
                 confidence=Confidence.BASSA,
                 reason=f"errore del classificatore AI: {type(error).__name__}",
             )

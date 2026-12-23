@@ -4,7 +4,8 @@ import argparse
 import logging
 from pathlib import Path
 
-from document_pipeline.classifier import classify as classify_with_rules
+from document_pipeline.classifier import RulesClassifier
+from document_pipeline.config import load_config
 from document_pipeline.logging_config import setup_logging
 from document_pipeline.pipeline import process_inbox
 from document_pipeline.registry import Registry
@@ -22,6 +23,10 @@ def main() -> None:
         help="cartella dei dati (default: data)",
     )
     parser.add_argument(
+        "--config", default="categorie.yaml",
+        help="file delle categorie (default: categorie.yaml)",
+    )
+    parser.add_argument(
         "-v", "--verbose", action="store_true",
         help="mostra a schermo anche i messaggi di dettaglio (DEBUG)",
     )
@@ -34,6 +39,10 @@ def main() -> None:
     data_dir = Path(args.data_dir)
     setup_logging(data_dir / "logs" / "pipeline.log", verbose=args.verbose)
 
+    config = load_config(args.config)
+    logger.info("Categorie: %s", ", ".join(config.names))
+    rules = RulesClassifier(config)
+
     inbox = data_dir / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
 
@@ -42,14 +51,18 @@ def main() -> None:
         from document_pipeline.ai_classifier import AIClassifier, load_api_key
 
         load_api_key()
-        classifier = AIClassifier()
+        classifier = AIClassifier(config)
+        cross_checker = rules
         logger.info("Classificatore: AI (%s)", classifier.model)
     else:
-        classifier = classify_with_rules
+        classifier = rules
+        cross_checker = None
         logger.info("Classificatore: regole")
 
     registry = Registry(data_dir / "registro.json")
-    summary = process_inbox(inbox, data_dir / "archive", registry, classifier)
+    summary = process_inbox(
+        inbox, data_dir / "archive", registry, classifier, cross_checker
+    )
 
     logger.info(
         "Fatto: %d elaborati, %d da controllare, %d duplicati, %d errori.",

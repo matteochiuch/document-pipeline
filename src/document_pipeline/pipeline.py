@@ -7,7 +7,6 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from document_pipeline.classifier import classify as classify_with_rules
 from document_pipeline.models import ClassificationResult, RegistryEntry
 from document_pipeline.registry import Registry
 
@@ -33,16 +32,18 @@ def move_to(path: Path, folder: Path) -> None:
     shutil.move(str(path), str(folder / path.name))
 
 
-def cross_check(name: str, text: str, result: ClassificationResult) -> None:
-    """Confronta il risultato con le regole e registra un eventuale disaccordo.
+def cross_check(
+    name: str, text: str, result: ClassificationResult, checker: Classifier
+) -> None:
+    """Confronta il risultato con un secondo classificatore (di solito le regole).
 
     Il confronto non cambia la decisione: serve solo a lasciare traccia nel log.
     """
-    rules = classify_with_rules(text)
-    if rules.category != result.category:
+    other = checker(text)
+    if other.category != result.category:
         logger.info(
             "%s: le regole direbbero %s, il classificatore ha scelto %s",
-            name, rules.category.value, result.category.value,
+            name, other.category, result.category,
         )
 
 
@@ -50,15 +51,18 @@ def process_inbox(
     inbox: Path,
     archive: Path,
     registry: Registry,
-    classifier: Classifier = classify_with_rules,
+    classifier: Classifier,
+    cross_checker: Classifier | None = None,
 ) -> dict[str, int]:
     """Elabora tutti i file .txt della cartella inbox.
 
     Per ogni file: se è già nel registro lo sposta tra i duplicati;
     se non si riesce a leggerlo lo sposta tra gli errori; altrimenti lo
-    classifica con il classificatore indicato (di default le regole) e lo
-    sposta nella cartella della sua categoria, oppure tra i documenti da
-    controllare se il classificatore non è sicuro.
+    classifica con il classificatore indicato e lo sposta nella cartella
+    della sua categoria, oppure tra i documenti da controllare se il
+    classificatore non è sicuro. Se è indicato un cross_checker, il suo
+    parere viene confrontato con quello del classificatore e un eventuale
+    disaccordo finisce nel log.
     Restituisce un riepilogo dei conteggi.
     """
     summary = {"elaborati": 0, "da_controllare": 0, "duplicati": 0, "errori": 0}
@@ -87,18 +91,18 @@ def process_inbox(
         result = classifier(text)
         logger.debug(
             "%s: categoria=%s confidenza=%s (%s)",
-            path.name, result.category.value, result.confidence.value, result.reason,
+            path.name, result.category, result.confidence.value, result.reason,
         )
-        if classifier is not classify_with_rules:
-            cross_check(path.name, text, result)
+        if cross_checker is not None:
+            cross_check(path.name, text, result, cross_checker)
 
         if result.needs_review:
             move_to(path, archive / REVIEW_FOLDER)
             logger.warning("[da controllare] %s (%s)", path.name, result.reason)
             summary["da_controllare"] += 1
         else:
-            move_to(path, archive / result.category.value)
-            logger.info("[%s] %s", result.category.value, path.name)
+            move_to(path, archive / result.category)
+            logger.info("[%s] %s", result.category, path.name)
             summary["elaborati"] += 1
 
         registry.add(digest, RegistryEntry(
