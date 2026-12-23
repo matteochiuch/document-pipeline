@@ -9,6 +9,7 @@ from document_pipeline.config import load_config
 from document_pipeline.logging_config import setup_logging
 from document_pipeline.pipeline import process_inbox
 from document_pipeline.registry import Registry
+from document_pipeline.summary import write_summary
 
 logger = logging.getLogger(__name__)
 
@@ -59,10 +60,10 @@ def main() -> None:
         cross_checker = None
         logger.info("Classificatore: regole")
 
+    archive = data_dir / "archive"
     registry = Registry(data_dir / "registro.json")
-    summary = process_inbox(
-        inbox, data_dir / "archive", registry, classifier, cross_checker
-    )
+    summary = process_inbox(inbox, archive, registry, classifier, cross_checker)
+    write_summary(registry, config, archive / "riepilogo.xlsx")
 
     logger.info(
         "Fatto: %d elaborati (%d da completare), %d da controllare, "
