@@ -18,19 +18,28 @@ class Confidence(str, Enum):
 class ClassificationResult(BaseModel):
     """Il risultato della classificazione di un documento.
 
-    La categoria è il nome di una delle categorie del file di configurazione;
-    extracted contiene i dati estratti dal documento (vuoto se non ce ne sono).
+    La categoria è il nome di una delle categorie del file di configurazione.
+    extracted contiene i dati estratti dal documento (vuoto se non ce ne sono),
+    calculated i nomi dei campi calcolati dal modello invece che letti, e
+    missing i nomi dei campi obbligatori che il documento non riporta.
     """
 
     category: str
     confidence: Confidence
     reason: str = Field(min_length=1, description="Breve motivazione della scelta")
     extracted: dict[str, Any] = {}
+    calculated: list[str] = []
+    missing: list[str] = []
 
     @property
     def needs_review(self) -> bool:
         """True se il documento deve essere controllato da una persona."""
         return self.confidence != Confidence.ALTA
+
+    @property
+    def incomplete(self) -> bool:
+        """True se mancano dati obbligatori: il documento va completato a mano."""
+        return bool(self.missing)
 
 
 class RegistryEntry(BaseModel):
@@ -41,4 +50,6 @@ class RegistryEntry(BaseModel):
     confidence: Confidence
     reason: str
     extracted: dict[str, Any] = {}
+    calculated: list[str] = []
+    missing: list[str] = []
     processed_at: datetime

@@ -42,7 +42,7 @@ def test_i_campi_del_file_di_default_sono_validi():
     assert "totale" in [field.nome for field in config.get("fatture").campi]
 
 
-@pytest.mark.parametrize("nome", ["confidence", "reason"])
+@pytest.mark.parametrize("nome", ["confidence", "reason", "calculated_fields"])
 def test_nomi_di_campo_riservati_sono_rifiutati(nome):
     with pytest.raises(ValidationError, match="riservato"):
         Config.model_validate({"categorie": [
@@ -78,3 +78,8 @@ def test_il_modello_dei_dati_controlla_i_tipi(config):
     }
     with pytest.raises(ValidationError):
         model.model_validate({"data": "3 novembre"})
+
+
+def test_campi_obbligatori(config):
+    assert config.get("fatture").required_fields == ["numero", "totale"]
+    assert config.get("cv").required_fields == []

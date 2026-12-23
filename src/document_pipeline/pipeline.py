@@ -60,12 +60,16 @@ def process_inbox(
     se non si riesce a leggerlo lo sposta tra gli errori; altrimenti lo
     classifica con il classificatore indicato e lo sposta nella cartella
     della sua categoria, oppure tra i documenti da controllare se il
-    classificatore non è sicuro. Se è indicato un cross_checker, il suo
-    parere viene confrontato con quello del classificatore e un eventuale
-    disaccordo finisce nel log.
+    classificatore non è sicuro. I documenti archiviati a cui mancano dati
+    obbligatori vengono contati come "da completare". Se è indicato un
+    cross_checker, il suo parere viene confrontato con quello del
+    classificatore e un eventuale disaccordo finisce nel log.
     Restituisce un riepilogo dei conteggi.
     """
-    summary = {"elaborati": 0, "da_controllare": 0, "duplicati": 0, "errori": 0}
+    summary = {
+        "elaborati": 0, "da_controllare": 0, "da_completare": 0,
+        "duplicati": 0, "errori": 0,
+    }
     files = sorted(inbox.glob("*.txt"))
     logger.info("Trovati %d documenti in %s", len(files), inbox)
 
@@ -106,6 +110,11 @@ def process_inbox(
             move_to(path, archive / result.category)
             logger.info("[%s] %s", result.category, path.name)
             summary["elaborati"] += 1
+            if result.incomplete:
+                logger.warning(
+                    "[da completare] %s: mancano %s", path.name, ", ".join(result.missing)
+                )
+                summary["da_completare"] += 1
 
         registry.add(digest, RegistryEntry(
             file=path.name,
@@ -113,6 +122,8 @@ def process_inbox(
             confidence=result.confidence,
             reason=result.reason,
             extracted=result.extracted,
+            calculated=result.calculated,
+            missing=result.missing,
             processed_at=datetime.now().replace(microsecond=0),
         ))
 

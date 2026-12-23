@@ -14,7 +14,7 @@ OTHER_DESCRIPTION = (
 )
 
 # Nomi usati dal programma in ogni strumento: i campi non possono chiamarsi così.
-RESERVED_FIELDS = {"confidence", "reason"}
+RESERVED_FIELDS = {"confidence", "reason", "calculated_fields"}
 
 NAME_PATTERN = r"^[a-z0-9_]+$"
 
@@ -38,6 +38,7 @@ class FieldSpec(BaseModel):
     nome: str = Field(pattern=NAME_PATTERN)
     tipo: FieldType
     descrizione: str = ""
+    obbligatorio: bool = False
 
     @field_validator("nome")
     @classmethod
@@ -79,6 +80,11 @@ class CategorySpec(BaseModel):
         if duplicates:
             raise ValueError(f"campi ripetuti: {', '.join(sorted(duplicates))}")
         return fields
+
+    @property
+    def required_fields(self) -> list[str]:
+        """I nomi dei campi obbligatori."""
+        return [field.nome for field in self.campi if field.obbligatorio]
 
     def data_model(self) -> type[BaseModel]:
         """Crea un modello Pydantic per controllare i dati estratti.

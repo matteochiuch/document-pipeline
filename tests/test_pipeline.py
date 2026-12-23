@@ -28,7 +28,10 @@ def test_documenti_archiviati_per_categoria(tmp_path, rules):
 
     summary = process_inbox(inbox, archive, Registry(tmp_path / "registro.json"), rules)
 
-    assert summary == {"elaborati": 1, "da_controllare": 1, "duplicati": 0, "errori": 0}
+    assert summary == {
+        "elaborati": 1, "da_controllare": 1, "da_completare": 0,
+        "duplicati": 0, "errori": 0,
+    }
     assert (archive / "fatture" / "fattura.txt").exists()
     assert (archive / "da_controllare" / "appunti.txt").exists()
     assert list(inbox.iterdir()) == []
@@ -91,3 +94,22 @@ def test_dati_estratti_salvati_nel_registro(tmp_path):
     ricaricato = Registry(tmp_path / "registro.json")
     entry = next(iter(ricaricato.entries.values()))
     assert entry.extracted == {"numero": "45", "totale": 366.0}
+
+
+def test_documento_incompleto_archiviato_e_contato(tmp_path):
+    def fattura_senza_numero(text: str) -> ClassificationResult:
+        return ClassificationResult(
+            category="fatture", confidence=Confidence.ALTA, reason="finto",
+            extracted={"numero": None, "totale": 10.0}, missing=["numero"],
+        )
+
+    inbox, archive = tmp_path / "inbox", tmp_path / "archive"
+    write(inbox, "fattura.txt", b"FATTURA")
+
+    summary = process_inbox(
+        inbox, archive, Registry(tmp_path / "registro.json"), fattura_senza_numero
+    )
+
+    assert summary["elaborati"] == 1
+    assert summary["da_completare"] == 1
+    assert (archive / "fatture" / "fattura.txt").exists()

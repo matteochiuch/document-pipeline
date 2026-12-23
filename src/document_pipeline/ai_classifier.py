@@ -24,18 +24,25 @@ categoria a cui appartiene il documento. Le descrizioni degli strumenti
 spiegano che tipo di documenti contiene ogni categoria.
 Se il documento non rientra in nessuna categoria, usa lo strumento "altro".
 
-Indica anche quanto sei sicuro della categoria:
+Indica quanto sei sicuro della categoria:
 - alta: il tipo di documento è chiaro;
-- media: è probabile, ma qualche elemento fa pensare ad altro;
+- media: è probabile, ma qualche elemento fa pensare a un'altra categoria;
 - bassa: sei incerto, il documento va controllato da una persona.
-Non usare "alta" se hai dubbi: un documento controllato da una persona
-costa poco, un documento archiviato nel posto sbagliato costa molto.
+La confidenza riguarda SOLO la categoria. Un documento incompleto, a cui
+mancano dati, ha comunque confidenza alta se il suo tipo è chiaro.
+Non usare "alta" se hai dubbi sulla categoria: un documento controllato da
+una persona costa poco, un documento archiviato nel posto sbagliato costa molto.
 
 Nella motivazione spiega in una frase gli elementi su cui ti basi.
 
 Compila poi gli altri campi dello strumento con i dati del documento:
-- riporta solo dati scritti nel documento, senza inventarli né dedurli;
-- se un dato non c'è, usa null;
+- riporta i dati scritti nel documento, senza inventarli;
+- puoi calcolare un dato con un'operazione aritmetica su numeri o date
+  scritti nel documento (per esempio l'imponibile dal totale e dall'aliquota
+  IVA); in quel caso elenca il nome del campo in calculated_fields;
+- non dedurre mai un dato con un ragionamento che non parte da numeri o
+  date scritti: se un dato non c'è e non si può calcolare, usa null;
+- segui le eventuali indicazioni nella descrizione di ogni campo;
 - scrivi le date nel formato AAAA-MM-GG;
 - scrivi importi e numeri come numeri, senza simbolo di valuta e con il
   punto per i decimali (1.234,50 EUR diventa 1234.5)."""
@@ -44,6 +51,11 @@ Compila poi gli altri campi dello strumento con i dati del documento:
 COMMON_PROPERTIES = {
     "confidence": {"type": "string", "enum": [c.value for c in Confidence]},
     "reason": {"type": "string", "description": "Motivazione in una frase"},
+    "calculated_fields": {
+        "type": "array",
+        "items": {"type": "string"},
+        "description": "Nomi dei campi calcolati invece che letti nel documento",
+    },
 }
 
 
@@ -103,6 +115,9 @@ class AIClassifier:
         self.data_models = {
             category.nome: category.data_model() for category in config.categorie
         }
+        self.required = {
+            category.nome: category.required_fields for category in config.categorie
+        }
         # Contatori dei token usati, per stimare il costo.
         self.input_tokens = 0
         self.output_tokens = 0
@@ -112,6 +127,7 @@ class AIClassifier:
             response = self.client.messages.create(
                 model=self.model,
                 max_tokens=2000,
+                temperature=0,  # risposte il più possibile stabili
                 system=SYSTEM_PROMPT,
                 tools=self.tools,
                 tool_choice={"type": "any"},  # obbligatorio usare uno strumento
@@ -126,6 +142,7 @@ class AIClassifier:
             if tool_use.name not in self.data_models:
                 raise ValueError(f"categoria sconosciuta: {tool_use.name}")
             answer = dict(tool_use.input)
+            calculated = answer.pop("calculated_fields", None) or []
             result = ClassificationResult(
                 category=tool_use.name,
                 confidence=answer.pop("confidence", None),
@@ -151,4 +168,13 @@ class AIClassifier:
                 "confidence": Confidence.BASSA,
                 "reason": f"{result.reason} (dati estratti non validi)",
             })
-        return result.model_copy(update={"extracted": data.model_dump(mode="json")})
+        extracted = data.model_dump(mode="json")
+        return result.model_copy(update={
+            "extracted": extracted,
+            # Teniamo solo i nomi di campi che esistono davvero.
+            "calculated": [name for name in calculated if name in extracted],
+            "missing": [
+                name for name in self.required[result.category]
+                if extracted.get(name) in (None, [])
+            ],
+        })

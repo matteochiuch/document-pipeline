@@ -65,8 +65,9 @@ def main() -> None:
     )
 
     logger.info(
-        "Fatto: %d elaborati, %d da controllare, %d duplicati, %d errori.",
-        summary["elaborati"], summary["da_controllare"],
+        "Fatto: %d elaborati (%d da completare), %d da controllare, "
+        "%d duplicati, %d errori.",
+        summary["elaborati"], summary["da_completare"], summary["da_controllare"],
         summary["duplicati"], summary["errori"],
     )
 

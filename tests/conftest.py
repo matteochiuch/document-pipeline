@@ -19,9 +19,9 @@ def config() -> Config:
                 "descrizione": "fatture e ricevute",
                 "parole_chiave": ["fattura", "totale", "iva"],
                 "campi": [
-                    {"nome": "numero", "tipo": "testo"},
+                    {"nome": "numero", "tipo": "testo", "obbligatorio": True},
                     {"nome": "data", "tipo": "data"},
-                    {"nome": "totale", "tipo": "importo"},
+                    {"nome": "totale", "tipo": "importo", "obbligatorio": True},
                 ],
             },
             {

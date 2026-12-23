@@ -11,7 +11,11 @@
 # Per ogni campo:
 #   nome:          come per le categorie (minuscole, numeri, trattino basso)
 #   tipo:          testo, data, importo, numero, elenco oppure si_no
-#   descrizione:   facoltativa, aiuta il modello a capire quale dato cercare
+#   descrizione:   facoltativa, aiuta il modello a capire quale dato cercare;
+#                  si può usare anche per permettere o vietare i calcoli
+#                  (per esempio "non calcolare: solo se scritto")
+#   obbligatorio:  facoltativo (default: false); se il dato manca,
+#                  il documento viene segnato come "da completare"
 #
 # La categoria "altro" esiste sempre, anche se non è elencata qui:
 # raccoglie i documenti che non rientrano in nessuna categoria.
@@ -23,29 +27,31 @@ categorie:
       in qualunque lingua (anche "invoice").
     parole_chiave: [fattura, totale, iva]
     campi:
-      - {nome: numero, tipo: testo, descrizione: numero del documento}
-      - {nome: data, tipo: data, descrizione: data di emissione}
-      - {nome: fornitore, tipo: testo, descrizione: chi emette il documento}
+      - {nome: numero, tipo: testo, descrizione: numero del documento, obbligatorio: true}
+      - {nome: data, tipo: data, descrizione: data di emissione, obbligatorio: true}
+      - {nome: fornitore, tipo: testo, descrizione: chi emette il documento, obbligatorio: true}
       - {nome: partita_iva_fornitore, tipo: testo}
       - {nome: cliente, tipo: testo, descrizione: a chi è intestato il documento}
       - {nome: imponibile, tipo: importo, descrizione: importo senza IVA}
       - {nome: iva, tipo: importo, descrizione: importo dell'IVA}
-      - {nome: totale, tipo: importo, descrizione: importo totale da pagare}
+      - {nome: totale, tipo: importo, descrizione: importo totale da pagare, obbligatorio: true}
       - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
 
   - nome: cv
     descrizione: >-
-      Curriculum vitae, resume e candidature che descrivono il profilo
-      professionale di una persona, anche se scritti in forma discorsiva.
+      Curriculum vitae e resume che descrivono il profilo professionale di
+      una persona (esperienze, competenze, formazione), anche se scritti in
+      forma discorsiva. Una lettera o mail di presentazione che accompagna
+      un CV senza contenerlo non è un CV.
     parole_chiave: [curriculum, competenze, esperienza]
     campi:
-      - {nome: nome_cognome, tipo: testo}
+      - {nome: nome_cognome, tipo: testo, obbligatorio: true}
       - {nome: email, tipo: testo}
       - {nome: telefono, tipo: testo}
       - {nome: ruolo_attuale, tipo: testo, descrizione: ultimo ruolo o ruolo cercato}
-      - {nome: anni_esperienza, tipo: numero, descrizione: anni di esperienza lavorativa}
-      - {nome: competenze, tipo: elenco}
-      - {nome: lingue, tipo: elenco}
+      - {nome: anni_esperienza, tipo: numero, descrizione: "anni di esperienza lavorativa; si possono sommare dalle esperienze o calcolare dalle date"}
+      - {nome: competenze, tipo: elenco, descrizione: "capacità e strumenti conosciuti (non i lavori svolti)"}
+      - {nome: lingue, tipo: elenco, descrizione: "lingue conosciute, con il livello se indicato"}
 
   - nome: contratti
     descrizione: >-
@@ -53,10 +59,10 @@ categorie:
       locazione, riservatezza...), anche se citano fatture o importi.
     parole_chiave: [contratto, durata, oggetto]
     campi:
-      - {nome: tipo_contratto, tipo: testo, descrizione: "es. fornitura, locazione"}
+      - {nome: tipo_contratto, tipo: testo, descrizione: "es. fornitura, locazione", obbligatorio: true}
       - {nome: parti, tipo: elenco, descrizione: le persone o aziende che firmano}
       - {nome: oggetto, tipo: testo}
       - {nome: data_firma, tipo: data}
       - {nome: durata, tipo: testo, descrizione: "come scritta nel documento, es. 12 mesi"}
       - {nome: importo, tipo: importo, descrizione: importo o canone principale}
-      - {nome: rinnovo_automatico, tipo: si_no}
+      - {nome: rinnovo_automatico, tipo: si_no, descrizione: "true solo se il rinnovo è automatico, non se è solo possibile"}
