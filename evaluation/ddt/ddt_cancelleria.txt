@@ -1,0 +1,9 @@
+DOCUMENTO DI TRASPORTO N. 845
+Data: 21/11/2026
+Mittente: Carta & Penne S.r.l., Torino
+Destinatario: Esempio S.p.A., Milano
+Vettore: Trasporti Veloci S.n.c.
+Causale del trasporto: vendita
+Rif. ordine: OA-2026-0412
+Colli: 6 - Peso: 180 kg
+Descrizione merce: carta e articoli di cancelleria

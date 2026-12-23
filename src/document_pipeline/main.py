@@ -4,10 +4,12 @@ import argparse
 import logging
 from pathlib import Path
 
-from document_pipeline.classifier import classify as classify_with_rules
+from document_pipeline.classifier import RulesClassifier
+from document_pipeline.config import ConfigError, load_config
 from document_pipeline.logging_config import setup_logging
 from document_pipeline.pipeline import process_inbox
 from document_pipeline.registry import Registry
+from document_pipeline.summary import write_summary
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +24,10 @@ def main() -> None:
         help="cartella dei dati (default: data)",
     )
     parser.add_argument(
+        "--config", default="categorie.yaml",
+        help="file delle categorie (default: categorie.yaml)",
+    )
+    parser.add_argument(
         "-v", "--verbose", action="store_true",
         help="mostra a schermo anche i messaggi di dettaglio (DEBUG)",
     )
@@ -34,6 +40,13 @@ def main() -> None:
     data_dir = Path(args.data_dir)
     setup_logging(data_dir / "logs" / "pipeline.log", verbose=args.verbose)
 
+    try:
+        config = load_config(args.config)
+    except ConfigError as error:
+        raise SystemExit(str(error))
+    logger.info("Categorie: %s", ", ".join(config.names))
+    rules = RulesClassifier(config)
+
     inbox = data_dir / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
 
@@ -42,20 +55,32 @@ def main() -> None:
         from document_pipeline.ai_classifier import AIClassifier, load_api_key
 
         load_api_key()
-        classifier = AIClassifier()
+        classifier = AIClassifier(config)
+        cross_checker = rules
         logger.info("Classificatore: AI (%s)", classifier.model)
     else:
-        classifier = classify_with_rules
+        classifier = rules
+        cross_checker = None
         logger.info("Classificatore: regole")
 
+    archive = data_dir / "archive"
     registry = Registry(data_dir / "registro.json")
-    summary = process_inbox(inbox, data_dir / "archive", registry, classifier)
+    summary = process_inbox(inbox, archive, registry, classifier, cross_checker)
+    write_summary(registry, config, archive / "riepilogo.xlsx")
 
     logger.info(
-        "Fatto: %d elaborati, %d da controllare, %d duplicati, %d errori.",
-        summary["elaborati"], summary["da_controllare"],
+        "Fatto: %d elaborati (%d da completare), %d da controllare, "
+        "%d duplicati, %d errori.",
+        summary["elaborati"], summary["da_completare"], summary["da_controllare"],
         summary["duplicati"], summary["errori"],
     )
+    if args.ai:
+        usage = classifier.usage
+        logger.info(
+            "Token: %d in ingresso, %d scritti in cache, %d letti dalla cache, "
+            "%d in uscita (%d chiamate).",
+            usage.input, usage.cache_write, usage.cache_read, usage.output, usage.calls,
+        )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,9 @@
+{
+  "tipo_documento": {"oppure": ["carta d'identità", "carta di identità elettronica", "carta d'identità elettronica", "carta di identità"]},
+  "numero": "CA00000AA",
+  "intestatario": {"oppure": ["Maria Rossi", "Rossi Maria"]},
+  "data_nascita": "1990-03-14",
+  "data_rilascio": "2022-06-05",
+  "data_scadenza": "2033-03-14",
+  "ente_rilascio": {"oppure": ["Comune di Milano", "Milano"]}
+}

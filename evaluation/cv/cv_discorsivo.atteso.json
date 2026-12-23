@@ -1,0 +1,9 @@
+{
+  "nome_cognome": "Luca Bianchi",
+  "email": null,
+  "telefono": null,
+  "ruolo_attuale": {"oppure": ["magazziniere", "commesso", null]},
+  "anni_esperienza": 5,
+  "competenze": null,
+  "lingue": ["inglese", "spagnolo"]
+}

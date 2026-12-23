@@ -1,0 +1,8 @@
+{
+  "tipo_contratto": {"oppure": ["servizio", "contratto di servizio"]},
+  "parti": null,
+  "data_firma": null,
+  "durata": null,
+  "importo": 12000.0,
+  "rinnovo_automatico": {"oppure": [null, false]}
+}

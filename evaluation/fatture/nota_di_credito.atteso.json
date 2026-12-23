@@ -1,0 +1,11 @@
+{
+  "numero": "7",
+  "data": null,
+  "fornitore": null,
+  "partita_iva_fornitore": null,
+  "cliente": null,
+  "imponibile": null,
+  "iva": null,
+  "totale": 120.0,
+  "valuta": "EUR"
+}

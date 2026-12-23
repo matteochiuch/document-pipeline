@@ -1,0 +1,229 @@
+# Categorie dei documenti.
+#
+# Questo file si può modificare liberamente: aggiungere, togliere o cambiare
+# categorie e campi. Dopo ogni modifica, controllalo con:
+#     python -m document_pipeline.config
+#
+# Per ogni categoria:
+#   nome:          usato come nome della cartella di archivio
+#                  (solo lettere minuscole, numeri e trattino basso)
+#   descrizione:   spiega al modello AI che tipo di documento è;
+#                  più è precisa, meglio il modello classifica: conviene
+#                  dire anche cosa NON appartiene alla categoria
+#   parole_chiave: facoltative, usate solo dal classificatore a regole
+#   campi:         facoltativi, i dati da estrarre dai documenti
+#
+# Per ogni campo:
+#   nome:          come per le categorie (minuscole, numeri, trattino basso)
+#   tipo:          testo, data, importo, numero, elenco oppure si_no
+#   descrizione:   facoltativa, aiuta il modello a capire quale dato cercare;
+#                  si può usare anche per permettere o vietare i calcoli
+#                  (per esempio "non calcolare: solo se scritto")
+#   obbligatorio:  facoltativo (default: false); se il dato manca,
+#                  il documento viene segnato come "da completare"
+#
+# La categoria "altro" esiste sempre, anche se non è elencata qui:
+# raccoglie i documenti che non rientrano in nessuna categoria.
+
+categorie:
+
+  # --- Amministrazione ------------------------------------------------------
+
+  - nome: fatture
+    descrizione: >-
+      Fatture e note di credito emesse da un fornitore, in qualunque lingua
+      (anche "invoice"). Non sono fatture i preventivi e le offerte, gli
+      ordini, gli scontrini e le ricevute di spese personali (note_spese).
+    parole_chiave: [fattura, totale, iva]
+    campi:
+      - {nome: numero, tipo: testo, descrizione: numero del documento, obbligatorio: true}
+      - {nome: data, tipo: data, descrizione: "data di emissione di questo documento, non di altri documenti citati", obbligatorio: true}
+      - {nome: fornitore, tipo: testo, descrizione: chi emette il documento, obbligatorio: true}
+      - {nome: partita_iva_fornitore, tipo: testo}
+      - {nome: cliente, tipo: testo, descrizione: a chi è intestato il documento}
+      - {nome: imponibile, tipo: importo, descrizione: importo senza IVA}
+      - {nome: iva, tipo: importo, descrizione: importo dell'IVA}
+      - {nome: totale, tipo: importo, descrizione: importo totale da pagare, obbligatorio: true}
+      - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
+
+  - nome: note_spese
+    descrizione: >-
+      Scontrini, ricevute e giustificativi di spese sostenute da una persona
+      (taxi, treno, aereo, hotel, ristorante, carburante), anche raccolti in
+      una nota spese da rimborsare.
+    parole_chiave: [scontrino, ricevuta, rimborso]
+    campi:
+      - {nome: data, tipo: data, obbligatorio: true}
+      - {nome: esercente, tipo: testo, descrizione: "chi ha emesso lo scontrino o la ricevuta", obbligatorio: true}
+      - {nome: tipo_spesa, tipo: testo, descrizione: "es. taxi, hotel, ristorante, carburante"}
+      - {nome: importo, tipo: importo, obbligatorio: true}
+      - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
+      - {nome: pagato_da, tipo: testo, descrizione: "persona che ha sostenuto la spesa, se indicata"}
+
+  - nome: estratti_conto
+    descrizione: >-
+      Estratti conto e riepiloghi di un conto bancario, con movimenti e saldi.
+    parole_chiave: [estratto, saldo, iban]
+    campi:
+      - {nome: banca, tipo: testo, obbligatorio: true}
+      - {nome: intestatario, tipo: testo, obbligatorio: true}
+      - {nome: iban, tipo: testo}
+      - {nome: periodo_dal, tipo: data, descrizione: "solo se il periodo è scritto: non ricavarlo dalle date dei movimenti"}
+      - {nome: periodo_al, tipo: data, descrizione: "solo se il periodo è scritto: non ricavarlo dalle date dei movimenti"}
+      - {nome: saldo_iniziale, tipo: importo, descrizione: "solo se scritto: non calcolarlo dai movimenti, che potrebbero essere parziali"}
+      - {nome: saldo_finale, tipo: importo, obbligatorio: true}
+      - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
+
+  # --- Acquisti e logistica ---------------------------------------------------
+
+  - nome: preventivi
+    descrizione: >-
+      Preventivi e offerte commerciali: prezzi proposti per beni o servizi,
+      non ancora un ordine né una fattura. Un preventivo con lo spazio per
+      la firma di accettazione resta un preventivo.
+    parole_chiave: [preventivo, offerta, validità]
+    campi:
+      - {nome: numero, tipo: testo}
+      - {nome: data, tipo: data, obbligatorio: true}
+      - {nome: fornitore, tipo: testo, descrizione: chi fa l'offerta, obbligatorio: true}
+      - {nome: cliente, tipo: testo, descrizione: a chi è rivolta l'offerta}
+      - {nome: oggetto, tipo: testo}
+      - {nome: totale, tipo: importo, obbligatorio: true}
+      - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
+      - {nome: valido_fino_al, tipo: data, descrizione: "data di scadenza dell'offerta; si può calcolare dalla data e dalla validità in giorni"}
+
+  - nome: ordini_acquisto
+    descrizione: >-
+      Ordini di acquisto e conferme d'ordine (anche "purchase order"): un
+      cliente chiede o conferma l'acquisto di beni o servizi da un fornitore.
+    parole_chiave: [ordine, consegna, quantità]
+    campi:
+      - {nome: numero, tipo: testo, obbligatorio: true}
+      - {nome: data, tipo: data, descrizione: data dell'ordine, obbligatorio: true}
+      - {nome: fornitore, tipo: testo, obbligatorio: true}
+      - {nome: cliente, tipo: testo, descrizione: chi ordina}
+      - {nome: totale, tipo: importo}
+      - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
+      - {nome: data_consegna, tipo: data, descrizione: data di consegna richiesta o prevista}
+
+  - nome: ddt
+    descrizione: >-
+      Documenti di trasporto (DDT) e bolle di consegna che accompagnano la
+      merce: indicano cosa viene spedito, da chi, a chi, con colli e peso;
+      di solito non riportano prezzi.
+    parole_chiave: [trasporto, colli, vettore]
+    campi:
+      - {nome: numero, tipo: testo, obbligatorio: true}
+      - {nome: data, tipo: data, obbligatorio: true}
+      - {nome: mittente, tipo: testo, obbligatorio: true}
+      - {nome: destinatario, tipo: testo, obbligatorio: true}
+      - {nome: vettore, tipo: testo, descrizione: "nome di chi trasporta la merce; se il trasporto è a cura del mittente, il nome del mittente"}
+      - {nome: numero_colli, tipo: numero}
+      - {nome: peso_kg, tipo: numero, descrizione: "peso in kg; se è indicato in un'altra unità, convertirlo"}
+      - {nome: riferimento_ordine, tipo: testo}
+
+  # --- Legale -----------------------------------------------------------------
+
+  - nome: contratti
+    descrizione: >-
+      Contratti e accordi firmati tra due o più parti (fornitura, servizio,
+      locazione, riservatezza...), anche se citano fatture o importi.
+      Le polizze assicurative vanno in polizze.
+    parole_chiave: [contratto, durata, oggetto]
+    campi:
+      - {nome: tipo_contratto, tipo: testo, descrizione: "es. fornitura, locazione", obbligatorio: true}
+      - {nome: parti, tipo: elenco, descrizione: le persone o aziende che firmano}
+      - {nome: oggetto, tipo: testo}
+      - {nome: data_firma, tipo: data}
+      - {nome: durata, tipo: testo, descrizione: "come scritta nel documento, es. 12 mesi"}
+      - {nome: importo, tipo: importo, descrizione: importo o canone principale}
+      - {nome: rinnovo_automatico, tipo: si_no, descrizione: "true solo se il rinnovo è automatico, non se è solo possibile"}
+
+  - nome: polizze
+    descrizione: >-
+      Polizze assicurative e certificati di assicurazione: chi è assicurato,
+      per cosa, con quale compagnia, fino a quando.
+    parole_chiave: [polizza, assicurazione, premio]
+    campi:
+      - {nome: compagnia, tipo: testo, descrizione: la compagnia assicurativa, obbligatorio: true}
+      - {nome: numero_polizza, tipo: testo, obbligatorio: true}
+      - {nome: contraente, tipo: testo, descrizione: chi è assicurato, obbligatorio: true}
+      - {nome: tipo_copertura, tipo: testo, descrizione: "es. RC auto, responsabilità civile, incendio"}
+      - {nome: premio, tipo: importo, descrizione: importo da pagare per la polizza}
+      - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
+      - {nome: data_inizio, tipo: data}
+      - {nome: data_scadenza, tipo: data, obbligatorio: true}
+
+  # --- Persone (HR) -----------------------------------------------------------
+
+  - nome: cv
+    descrizione: >-
+      Curriculum vitae e resume che descrivono il profilo professionale di
+      una persona (esperienze, competenze, formazione), anche se scritti in
+      forma discorsiva. Una lettera o mail di presentazione che accompagna
+      un CV senza contenerlo non è un CV.
+    parole_chiave: [curriculum, competenze, esperienza]
+    campi:
+      - {nome: nome_cognome, tipo: testo, obbligatorio: true}
+      - {nome: email, tipo: testo}
+      - {nome: telefono, tipo: testo}
+      - {nome: ruolo_attuale, tipo: testo, descrizione: "ultimo ruolo o ruolo cercato: solo il nome del ruolo, senza l'azienda"}
+      - {nome: anni_esperienza, tipo: numero, descrizione: "anni di esperienza lavorativa; si possono sommare dalle esperienze o calcolare dalle date"}
+      - {nome: competenze, tipo: elenco, descrizione: "capacità e strumenti conosciuti (non i lavori svolti)"}
+      - {nome: lingue, tipo: elenco, descrizione: "lingue conosciute, con il livello se indicato"}
+
+  - nome: buste_paga
+    descrizione: >-
+      Buste paga e cedolini (anche "payslip"): la retribuzione di un
+      dipendente per un periodo. Le comunicazioni su aumenti o contratti
+      di lavoro non sono buste paga.
+    parole_chiave: [cedolino, retribuzione, netto]
+    campi:
+      - {nome: dipendente, tipo: testo, obbligatorio: true}
+      - {nome: datore_lavoro, tipo: testo, obbligatorio: true}
+      - {nome: periodo, tipo: testo, descrizione: "mese e anno, es. novembre 2026", obbligatorio: true}
+      - {nome: retribuzione_lorda, tipo: importo}
+      - {nome: retribuzione_netta, tipo: importo, obbligatorio: true}
+      - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
+
+  - nome: documenti_identita
+    descrizione: >-
+      Documenti d'identità e di riconoscimento: carta d'identità, passaporto,
+      patente, permesso di soggiorno, tessera sanitaria.
+    parole_chiave: [identità, passaporto, patente]
+    campi:
+      - {nome: tipo_documento, tipo: testo, descrizione: "es. carta d'identità, passaporto, patente", obbligatorio: true}
+      - {nome: numero, tipo: testo, obbligatorio: true}
+      - {nome: intestatario, tipo: testo, descrizione: nome e cognome, obbligatorio: true}
+      - {nome: data_nascita, tipo: data}
+      - {nome: data_rilascio, tipo: data}
+      - {nome: data_scadenza, tipo: data}
+      - {nome: ente_rilascio, tipo: testo, descrizione: "chi ha rilasciato il documento, es. Comune di Milano"}
+
+  # --- Altri documenti --------------------------------------------------------
+
+  - nome: certificati
+    descrizione: >-
+      Certificati e attestati rilasciati da un ente a una persona o a
+      un'azienda: attestati di formazione, certificazioni (es. ISO),
+      certificati medici, DURC. I certificati di assicurazione vanno in polizze.
+    parole_chiave: [certificato, attestato, certifica]
+    campi:
+      - {nome: tipo_certificato, tipo: testo, obbligatorio: true}
+      - {nome: intestatario, tipo: testo, descrizione: persona o azienda a cui è rilasciato, obbligatorio: true}
+      - {nome: ente, tipo: testo, descrizione: chi rilascia il certificato, obbligatorio: true}
+      - {nome: data_rilascio, tipo: data}
+      - {nome: data_scadenza, tipo: data, descrizione: "si può calcolare dalla data di rilascio e dalla validità"}
+
+  - nome: verbali
+    descrizione: >-
+      Verbali e resoconti formali di riunioni e assemblee, con data,
+      partecipanti e decisioni. Gli appunti informali e le mail che
+      organizzano una riunione non sono verbali.
+    parole_chiave: [verbale, assemblea, partecipanti]
+    campi:
+      - {nome: tipo_riunione, tipo: testo, descrizione: "es. assemblea dei soci, riunione di progetto", obbligatorio: true}
+      - {nome: data, tipo: data, obbligatorio: true}
+      - {nome: luogo, tipo: testo, descrizione: "anche 'videochiamata' se la riunione è a distanza"}
+      - {nome: partecipanti, tipo: elenco, descrizione: "solo nome e cognome di ogni partecipante, senza il ruolo"}
+      - {nome: decisioni, tipo: elenco, descrizione: le decisioni prese, una per elemento}

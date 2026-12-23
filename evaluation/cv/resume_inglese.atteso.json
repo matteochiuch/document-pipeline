@@ -1,0 +1,9 @@
+{
+  "nome_cognome": "Anna Brown",
+  "email": null,
+  "telefono": null,
+  "ruolo_attuale": "Store Manager",
+  "anni_esperienza": 6,
+  "competenze": ["team leadership", "visual merchandising", "SAP"],
+  "lingue": {"oppure": [["English (native)", "Italian (B1)"], ["inglese (madrelingua)", "italiano (B1)"]]}
+}

@@ -1,13 +1,15 @@
-"""Classificazione dei documenti tramite un modello AI (API di Anthropic)."""
+"""Classificazione ed estrazione dei dati tramite un modello AI (API di Anthropic)."""
 
 import logging
 import os
+from dataclasses import dataclass
 
 import anthropic
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
-from document_pipeline.models import Category, ClassificationResult, Confidence
+from document_pipeline.config import OTHER, Config
+from document_pipeline.models import ClassificationResult, Confidence
 
 logger = logging.getLogger(__name__)
 
@@ -17,37 +19,103 @@ DEFAULT_MODEL = "claude-haiku-5-5"
 # documento bastano le prime pagine, e si risparmia.
 MAX_CHARS = 20_000
 
-SYSTEM_PROMPT = """Sei un assistente che classifica documenti aziendali.
-Le categorie possibili sono:
-- fatture: fatture, note di credito, ricevute fiscali, in qualunque lingua;
-- cv: curriculum, resume, candidature che descrivono il profilo di una persona;
-- contratti: contratti e accordi tra parti, anche se citano fatture o importi;
-- altro: tutto il resto (mail, appunti, promemoria, newsletter...).
+SYSTEM_PROMPT = """Sei un assistente che classifica documenti aziendali e ne estrae i dati.
+Per ogni categoria hai a disposizione uno strumento: usa lo strumento della
+categoria a cui appartiene il documento. Le descrizioni degli strumenti
+spiegano che tipo di documenti contiene ogni categoria.
+Se il documento non rientra in nessuna categoria, usa lo strumento "altro".
 
-Indica anche quanto sei sicuro:
+Indica quanto sei sicuro della categoria:
 - alta: il tipo di documento è chiaro;
-- media: è probabile, ma qualche elemento fa pensare ad altro;
+- media: è probabile, ma qualche elemento fa pensare a un'altra categoria;
 - bassa: sei incerto, il documento va controllato da una persona.
-Non usare "alta" se hai dubbi: un documento controllato da una persona
-costa poco, un documento archiviato nel posto sbagliato costa molto.
+Non usare "alta" se hai dubbi sulla categoria: un documento controllato da
+una persona costa poco, un documento archiviato nel posto sbagliato costa molto.
 
-Nella motivazione spiega in una frase gli elementi su cui ti basi."""
+Importante: la confidenza riguarda SOLO il tipo di documento, non la
+completezza dei dati. I dati mancanti li controlla il programma, non tu.
+Esempio: un testo intitolato "Fattura n. 88" con un totale da pagare, ma
+senza fornitore né data, è chiaramente una fattura: confidenza alta.
 
-# Lo "strumento" che il modello deve usare per rispondere: il suo schema
-# obbliga la risposta ad avere esattamente questi campi e questi valori.
-TOOL = {
-    "name": "registra_classificazione",
-    "description": "Registra la classificazione del documento.",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "category": {"type": "string", "enum": [c.value for c in Category]},
-            "confidence": {"type": "string", "enum": [c.value for c in Confidence]},
-            "reason": {"type": "string", "description": "Motivazione in una frase"},
-        },
-        "required": ["category", "confidence", "reason"],
+Nella motivazione spiega in una frase breve perché il documento appartiene a
+quella categoria. Non elencare i dati mancanti.
+
+Compila poi gli altri campi dello strumento con i dati del documento:
+- riporta i dati scritti nel documento, senza inventarli;
+- puoi calcolare un dato con un'operazione aritmetica su numeri o date
+  scritti nel documento (per esempio l'imponibile dal totale e dall'aliquota
+  IVA); in quel caso elenca il nome del campo in calculated_fields;
+- non dedurre mai un dato con un ragionamento che non parte da numeri o
+  date scritti: se un dato non c'è e non si può calcolare, usa null;
+- segui le eventuali indicazioni nella descrizione di ogni campo;
+- scrivi le date nel formato AAAA-MM-GG;
+- scrivi importi e numeri come numeri, senza simbolo di valuta e con il
+  punto per i decimali (1.234,50 EUR diventa 1234.5)."""
+
+# I campi presenti in ogni strumento, qualunque sia la categoria.
+COMMON_PROPERTIES = {
+    "confidence": {"type": "string", "enum": [c.value for c in Confidence]},
+    "reason": {
+        "type": "string",
+        "description": "Perché il documento appartiene a questa categoria, in una frase",
+    },
+    "calculated_fields": {
+        "type": "array",
+        "items": {"type": "string"},
+        "description": "Nomi dei campi calcolati invece che letti nel documento",
     },
 }
+
+
+def build_tools(config: Config) -> list[dict]:
+    """Costruisce uno strumento per ogni categoria della configurazione.
+
+    Il nome dello strumento è il nome della categoria: lo strumento che il
+    modello sceglie è la sua classificazione. Oltre a confidenza e motivazione,
+    ogni strumento contiene i campi da estrarre per quella categoria.
+    """
+    tools = []
+    for category in config.categorie:
+        properties = dict(COMMON_PROPERTIES)
+        for field in category.campi:
+            properties[field.nome] = field.json_schema()
+        tools.append({
+            "name": category.nome,
+            "description": category.descrizione,
+            "input_schema": {
+                "type": "object",
+                "properties": properties,
+                "required": list(properties),
+            },
+        })
+    return tools
+
+
+@dataclass
+class TokenUsage:
+    """I token usati, divisi per tipo: ogni tipo ha un prezzo diverso.
+
+    input:       token in ingresso pagati a prezzo pieno
+    cache_write: token scritti nella cache (poco più del prezzo pieno)
+    cache_read:  token letti dalla cache (circa un decimo del prezzo pieno)
+    output:      token in uscita (i più cari)
+    """
+
+    calls: int = 0
+    input: int = 0
+    cache_write: int = 0
+    cache_read: int = 0
+    output: int = 0
+
+    def add(self, usage) -> None:
+        """Aggiunge i token di una risposta dell'API."""
+        if usage is None:
+            return
+        self.calls += 1
+        self.input += usage.input_tokens
+        self.cache_write += getattr(usage, "cache_creation_input_tokens", 0) or 0
+        self.cache_read += getattr(usage, "cache_read_input_tokens", 0) or 0
+        self.output += usage.output_tokens
 
 
 def load_api_key() -> None:
@@ -66,42 +134,88 @@ def load_api_key() -> None:
 class AIClassifier:
     """Classificatore che chiede la risposta a un modello di Anthropic.
 
-    Si usa come una funzione: AIClassifier()(testo) restituisce un
+    Con una sola chiamata classifica il documento ed estrae i suoi dati.
+    Si usa come una funzione: AIClassifier(config)(testo) restituisce un
     ClassificationResult, quindi si può passare alla pipeline al posto
     delle regole.
     """
 
-    def __init__(self, client=None, model: str | None = None) -> None:
+    def __init__(self, config: Config, client=None, model: str | None = None) -> None:
         # Se non riceve un client lo crea: la chiave viene letta dalla
         # variabile d'ambiente ANTHROPIC_API_KEY. Nei test si passa un client finto.
         self.client = client or anthropic.Anthropic()
         self.model = model or os.environ.get("DOCUMENT_PIPELINE_MODEL", DEFAULT_MODEL)
-        # Contatori dei token usati, per stimare il costo.
-        self.input_tokens = 0
-        self.output_tokens = 0
+        self.tools = build_tools(config)
+        # Per ogni categoria, il modello Pydantic che controlla i dati estratti.
+        self.data_models = {
+            category.nome: category.data_model() for category in config.categorie
+        }
+        self.required = {
+            category.nome: category.required_fields for category in config.categorie
+        }
+        # Istruzioni con un "segnalibro" per la cache: strumenti e istruzioni
+        # sono uguali per ogni documento, quindi vengono memorizzati dall'API
+        # e dalla seconda chiamata costano molto meno. Il documento, che
+        # cambia ogni volta, viene dopo il segnalibro e non è memorizzato.
+        self.system = [{
+            "type": "text",
+            "text": SYSTEM_PROMPT,
+            "cache_control": {"type": "ephemeral"},
+        }]
+        # Contatori dei token usati, per misurare il costo.
+        self.usage = TokenUsage()
 
     def __call__(self, text: str) -> ClassificationResult:
         try:
             response = self.client.messages.create(
                 model=self.model,
-                max_tokens=300,
-                system=SYSTEM_PROMPT,
-                tools=[TOOL],
-                tool_choice={"type": "tool", "name": TOOL["name"]},
+                max_tokens=2000,
+                system=self.system,
+                tools=self.tools,
+                tool_choice={"type": "any"},  # obbligatorio usare uno strumento
                 messages=[{"role": "user", "content": text[:MAX_CHARS]}],
             )
-            usage = getattr(response, "usage", None)
-            if usage is not None:
-                self.input_tokens += usage.input_tokens
-                self.output_tokens += usage.output_tokens
+            self.usage.add(getattr(response, "usage", None))
+
             tool_use = next(b for b in response.content if b.type == "tool_use")
-            return ClassificationResult.model_validate(tool_use.input)
-        except (anthropic.APIError, StopIteration, ValidationError) as error:
+            if tool_use.name not in self.data_models:
+                raise ValueError(f"categoria sconosciuta: {tool_use.name}")
+            answer = dict(tool_use.input)
+            calculated = answer.pop("calculated_fields", None) or []
+            result = ClassificationResult(
+                category=tool_use.name,
+                confidence=answer.pop("confidence", None),
+                reason=answer.pop("reason", None),
+            )
+        except (anthropic.APIError, StopIteration, ValidationError, ValueError) as error:
             # Se qualcosa va storto il documento non si perde: va in revisione.
             logger.error("Classificazione AI non riuscita: %s", error)
             logger.debug("Dettagli dell'errore", exc_info=True)
             return ClassificationResult(
-                category=Category.ALTRO,
+                category=OTHER,
                 confidence=Confidence.BASSA,
                 reason=f"errore del classificatore AI: {type(error).__name__}",
             )
+
+        # La categoria è valida: ora controlliamo i dati estratti.
+        try:
+            data = self.data_models[result.category].model_validate(answer)
+        except ValidationError as error:
+            # La categoria resta, ma i dati non sono affidabili: revisione.
+            logger.error("Dati estratti non validi: %s", error)
+            return result.model_copy(update={
+                "confidence": Confidence.BASSA,
+                "reason": f"{result.reason} (dati estratti non validi)",
+            })
+        extracted = data.model_dump(mode="json")
+        required = self.required[result.category]
+        missing = [name for name in required if extracted.get(name) in (None, [])]
+        return result.model_copy(update={
+            "extracted": extracted,
+            # Teniamo solo i nomi di campi che esistono davvero.
+            "calculated": [name for name in calculated if name in extracted],
+            "missing": missing,
+            # Se manca più della metà dei dati obbligatori, il documento
+            # è probabilmente inutile: lo decide una persona.
+            "too_many_missing": len(missing) > len(required) / 2,
+        })

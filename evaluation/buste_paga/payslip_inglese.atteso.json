@@ -1,0 +1,8 @@
+{
+  "dipendente": "John Smith",
+  "datore_lavoro": "Example Ltd",
+  "periodo": {"oppure": ["ottobre 2026", "October 2026", "10/2026", "2026-10"]},
+  "retribuzione_lorda": 3100.0,
+  "retribuzione_netta": 2350.4,
+  "valuta": "GBP"
+}

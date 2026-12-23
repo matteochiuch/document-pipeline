@@ -1,0 +1,10 @@
+{
+  "banca": "Credito Popolare Esempio",
+  "intestatario": "Mario Rossi",
+  "iban": null,
+  "periodo_dal": null,
+  "periodo_al": {"oppure": ["2026-11-30", null]},
+  "saldo_iniziale": null,
+  "saldo_finale": 3200.0,
+  "valuta": "EUR"
+}

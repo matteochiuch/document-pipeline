@@ -1,0 +1,9 @@
+{
+  "tipo_documento": {"oppure": ["passaporto", "passport"]},
+  "numero": "YA0000000",
+  "intestatario": {"oppure": ["Luca Bianchi", "Bianchi Luca"]},
+  "data_nascita": "1985-02-02",
+  "data_rilascio": "2020-01-10",
+  "data_scadenza": "2030-01-09",
+  "ente_rilascio": "Questura di Roma"
+}

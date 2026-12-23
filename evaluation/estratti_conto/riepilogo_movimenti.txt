@@ -1,0 +1,7 @@
+RIEPILOGO MOVIMENTI
+Conto corrente n. 000123456 - Credito Popolare Esempio
+Intestato a: Mario Rossi
+03/11 Bonifico in entrata     +1.500,00
+10/11 Pagamento POS             -45,20
+15/11 Addebito utenze          -120,00
+Saldo contabile al 30/11/2026: 3.200,00 EUR

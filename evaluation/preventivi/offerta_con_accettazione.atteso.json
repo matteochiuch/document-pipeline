@@ -1,0 +1,9 @@
+{
+  "numero": "118",
+  "data": "2026-11-20",
+  "fornitore": "Software Facile S.r.l.",
+  "cliente": "Esempio S.p.A.",
+  "totale": 4500.0,
+  "valuta": "EUR",
+  "valido_fino_al": "2026-12-31"
+}

@@ -1,0 +1,9 @@
+{
+  "numero": "2026/57",
+  "data": "2026-12-02",
+  "fornitore": {"oppure": ["Colori & Pareti di Luca Neri", "Colori & Pareti"]},
+  "cliente": "Esempio S.r.l.",
+  "totale": 1800.0,
+  "valuta": "EUR",
+  "valido_fino_al": {"oppure": ["2027-01-01", null]}
+}

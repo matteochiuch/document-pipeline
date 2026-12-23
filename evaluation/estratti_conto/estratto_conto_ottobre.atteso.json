@@ -1,0 +1,10 @@
+{
+  "banca": "Banca Esempio S.p.A.",
+  "intestatario": "Esempio S.r.l.",
+  "iban": "IT60 X054 2811 1010 0000 0123 456",
+  "periodo_dal": "2026-10-01",
+  "periodo_al": "2026-10-31",
+  "saldo_iniziale": 15230.4,
+  "saldo_finale": 12870.15,
+  "valuta": "EUR"
+}

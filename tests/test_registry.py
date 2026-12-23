@@ -2,14 +2,15 @@
 
 from datetime import datetime
 
-from document_pipeline.models import Category, Confidence, RegistryEntry
+from document_pipeline.models import Confidence, RegistryEntry
 from document_pipeline.registry import Registry
 
 
 def make_entry(name: str = "doc.txt") -> RegistryEntry:
     return RegistryEntry(
         file=name,
-        category=Category.FATTURE,
+        folder="fatture",
+        category="fatture",
         confidence=Confidence.ALTA,
         reason="test",
         processed_at=datetime(2026, 12, 21, 10, 0, 0),

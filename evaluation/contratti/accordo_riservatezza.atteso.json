@@ -1,0 +1,8 @@
+{
+  "tipo_contratto": {"oppure": ["riservatezza", "accordo di riservatezza", "non divulgazione"]},
+  "parti": null,
+  "data_firma": null,
+  "durata": {"oppure": ["due anni", "2 anni"]},
+  "importo": null,
+  "rinnovo_automatico": {"oppure": [null, false]}
+}
