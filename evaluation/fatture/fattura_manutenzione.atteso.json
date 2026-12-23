@@ -1,0 +1,11 @@
+{
+  "numero": "88",
+  "data": null,
+  "fornitore": null,
+  "partita_iva_fornitore": null,
+  "cliente": null,
+  "imponibile": null,
+  "iva": null,
+  "totale": 150.0,
+  "valuta": "EUR"
+}

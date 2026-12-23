@@ -1,0 +1,11 @@
+{
+  "numero": "2026-118",
+  "data": "2026-11-12",
+  "fornitore": null,
+  "partita_iva_fornitore": null,
+  "cliente": {"oppure": ["Example Ltd", "Example Ltd, London"]},
+  "imponibile": {"oppure": [980.0, null]},
+  "iva": {"oppure": [196.0, null]},
+  "totale": 1176.0,
+  "valuta": "GBP"
+}
