@@ -147,3 +147,20 @@ def test_json_accanto_a_ogni_documento(tmp_path, rules):
     assert data["category"] == "fatture"
     assert data["folder"] == "fatture"
     assert (archive / "da_controllare" / "appunti.json").exists()
+
+
+def test_documenti_diversi_con_lo_stesso_nome_non_si_sovrascrivono(tmp_path, rules):
+    inbox, archive = tmp_path / "inbox", tmp_path / "archive"
+    registry = Registry(tmp_path / "registro.json")
+
+    write(inbox, "fattura.txt", b"FATTURA N. 1 - Totale 10 EUR - IVA")
+    process_inbox(inbox, archive, registry, rules)
+    write(inbox, "fattura.txt", b"FATTURA N. 2 - Totale 99 EUR - IVA")
+    process_inbox(inbox, archive, registry, rules)
+
+    first = (archive / "fatture" / "fattura.txt").read_text(encoding="utf-8")
+    second = (archive / "fatture" / "fattura_2.txt").read_text(encoding="utf-8")
+    assert "N. 1" in first
+    assert "N. 2" in second
+    data = json.loads((archive / "fatture" / "fattura_2.json").read_text(encoding="utf-8"))
+    assert data["file"] == "fattura_2.txt"

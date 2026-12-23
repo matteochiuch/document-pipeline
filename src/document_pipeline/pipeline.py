@@ -26,10 +26,31 @@ def file_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def move_to(path: Path, folder: Path) -> None:
-    """Sposta un file nella cartella indicata, creandola se serve."""
+def free_name(folder: Path, name: str) -> Path:
+    """Un percorso libero nella cartella: se il nome è già usato, aggiunge _2, _3...
+
+    Così due documenti diversi con lo stesso nome non si sovrascrivono.
+    """
+    target = folder / name
+    counter = 2
+    while target.exists():
+        target = folder / f"{Path(name).stem}_{counter}{Path(name).suffix}"
+        counter += 1
+    return target
+
+
+def move_to(path: Path, folder: Path) -> Path:
+    """Sposta un file nella cartella indicata, creandola se serve.
+
+    Restituisce il percorso finale, che può avere un nome diverso
+    dall'originale se nella cartella c'era già un file con lo stesso nome.
+    """
     folder.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(path), str(folder / path.name))
+    target = free_name(folder, path.name)
+    shutil.move(str(path), str(target))
+    if target.name != path.name:
+        logger.info("%s esiste già in %s: salvato come %s", path.name, folder.name, target.name)
+    return target
 
 
 def write_sidecar(document: Path, entry: RegistryEntry) -> None:
@@ -71,6 +92,8 @@ def process_inbox(
     classifica con il classificatore indicato e lo sposta nella cartella
     della sua categoria, oppure tra i documenti da controllare se il
     classificatore non è sicuro o se mancano troppi dati obbligatori.
+    Se nella cartella c'è già un file con lo stesso nome, il nuovo viene
+    rinominato (fattura_2.txt, fattura_3.txt...) invece di sovrascriverlo.
     Accanto a ogni documento archiviato viene scritto un file JSON con i
     suoi dati. I documenti archiviati a cui mancano alcuni dati obbligatori
     vengono contati come "da completare". Se è indicato un cross_checker, il
@@ -116,7 +139,7 @@ def process_inbox(
 
         if result.needs_review:
             folder = REVIEW_FOLDER
-            move_to(path, archive / folder)
+            archived = move_to(path, archive / folder)
             why = (
                 result.reason if result.confidence != Confidence.ALTA
                 else "mancano troppi dati obbligatori"
@@ -125,7 +148,7 @@ def process_inbox(
             summary["da_controllare"] += 1
         else:
             folder = result.category
-            move_to(path, archive / folder)
+            archived = move_to(path, archive / folder)
             logger.info("[%s] %s", result.category, path.name)
             summary["elaborati"] += 1
             if result.incomplete:
@@ -135,7 +158,7 @@ def process_inbox(
                 summary["da_completare"] += 1
 
         entry = RegistryEntry(
-            file=path.name,
+            file=archived.name,
             folder=folder,
             category=result.category,
             confidence=result.confidence,
@@ -146,7 +169,7 @@ def process_inbox(
             processed_at=datetime.now().replace(microsecond=0),
         )
         registry.add(digest, entry)
-        write_sidecar(archive / folder / path.name, entry)
+        write_sidecar(archived, entry)
 
     registry.save()
     return summary
