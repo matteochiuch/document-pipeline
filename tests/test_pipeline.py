@@ -75,3 +75,19 @@ def test_classificatore_alternativo_e_controllo_incrociato(tmp_path, rules, capl
 
     assert (archive / "cv" / "fattura.txt").exists()
     assert "le regole direbbero fatture" in caplog.text
+
+
+def test_dati_estratti_salvati_nel_registro(tmp_path):
+    def fattura_con_dati(text: str) -> ClassificationResult:
+        return ClassificationResult(
+            category="fatture", confidence=Confidence.ALTA, reason="finto",
+            extracted={"numero": "45", "totale": 366.0},
+        )
+
+    inbox, archive = tmp_path / "inbox", tmp_path / "archive"
+    write(inbox, "fattura.txt", b"FATTURA N. 45")
+    process_inbox(inbox, archive, Registry(tmp_path / "registro.json"), fattura_con_dati)
+
+    ricaricato = Registry(tmp_path / "registro.json")
+    entry = next(iter(ricaricato.entries.values()))
+    assert entry.extracted == {"numero": "45", "totale": 366.0}

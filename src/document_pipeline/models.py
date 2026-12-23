@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -17,12 +18,14 @@ class Confidence(str, Enum):
 class ClassificationResult(BaseModel):
     """Il risultato della classificazione di un documento.
 
-    La categoria è il nome di una delle categorie del file di configurazione.
+    La categoria è il nome di una delle categorie del file di configurazione;
+    extracted contiene i dati estratti dal documento (vuoto se non ce ne sono).
     """
 
     category: str
     confidence: Confidence
     reason: str = Field(min_length=1, description="Breve motivazione della scelta")
+    extracted: dict[str, Any] = {}
 
     @property
     def needs_review(self) -> bool:
@@ -37,4 +40,5 @@ class RegistryEntry(BaseModel):
     category: str
     confidence: Confidence
     reason: str
+    extracted: dict[str, Any] = {}
     processed_at: datetime

@@ -61,3 +61,36 @@ def test_risposta_non_valida_va_in_revisione(config):
 
     assert result.needs_review
     assert "ValidationError" in result.reason
+
+
+def test_gli_strumenti_contengono_i_campi(config):
+    tool = build_tools(config)[0]
+    assert list(tool["input_schema"]["properties"]) == [
+        "confidence", "reason", "numero", "data", "totale",
+    ]
+
+
+def test_dati_estratti_insieme_alla_categoria(config):
+    client = FakeClient("fatture", {
+        "confidence": "alta", "reason": "c'è l'IVA",
+        "numero": "45", "data": "2026-11-03", "totale": 366,
+    })
+
+    result = AIClassifier(config, client=client, model="m")("Fattura n. 45")
+
+    assert result.category == "fatture"
+    assert result.extracted == {"numero": "45", "data": "2026-11-03", "totale": 366.0}
+
+
+def test_dati_non_validi_mandano_in_revisione(config):
+    client = FakeClient("fatture", {
+        "confidence": "alta", "reason": "c'è l'IVA",
+        "numero": "45", "data": "il 3 novembre", "totale": 366,
+    })
+
+    result = AIClassifier(config, client=client, model="m")("Fattura n. 45")
+
+    assert result.category == "fatture"
+    assert result.needs_review
+    assert result.extracted == {}
+    assert "dati estratti non validi" in result.reason

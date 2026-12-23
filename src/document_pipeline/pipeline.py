@@ -93,6 +93,8 @@ def process_inbox(
             "%s: categoria=%s confidenza=%s (%s)",
             path.name, result.category, result.confidence.value, result.reason,
         )
+        if result.extracted:
+            logger.debug("%s: dati estratti %s", path.name, result.extracted)
         if cross_checker is not None:
             cross_check(path.name, text, result, cross_checker)
 
@@ -110,6 +112,7 @@ def process_inbox(
             category=result.category,
             confidence=result.confidence,
             reason=result.reason,
+            extracted=result.extracted,
             processed_at=datetime.now().replace(microsecond=0),
         ))
 
