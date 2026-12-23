@@ -1,0 +1,8 @@
+{
+  "dipendente": "Paolo Gialli",
+  "datore_lavoro": "Esempio S.p.A.",
+  "periodo": {"oppure": ["novembre 2026", "11/2026", "2026-11"]},
+  "retribuzione_lorda": 2450.0,
+  "retribuzione_netta": 1837.7,
+  "valuta": "EUR"
+}

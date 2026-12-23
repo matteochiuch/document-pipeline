@@ -1,0 +1,10 @@
+{
+  "numero": "22/B",
+  "data": "2026-12-02",
+  "mittente": "Vivai Verde Sereno",
+  "destinatario": {"oppure": ["Hotel Bellavista", "Hotel Bellavista, Riva del Garda"]},
+  "vettore": {"oppure": [null, "Vivai Verde Sereno", "mittente"]},
+  "numero_colli": {"oppure": [12, null]},
+  "peso_kg": {"oppure": [350, null]},
+  "riferimento_ordine": null
+}

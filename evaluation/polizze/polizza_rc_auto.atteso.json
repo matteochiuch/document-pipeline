@@ -1,0 +1,9 @@
+{
+  "compagnia": "Assicurazioni Esempio S.p.A.",
+  "numero_polizza": "55-998877",
+  "contraente": "Esempio S.r.l.",
+  "premio": 680.0,
+  "valuta": "EUR",
+  "data_inizio": "2026-01-01",
+  "data_scadenza": "2026-12-31"
+}

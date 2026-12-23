@@ -1,0 +1,8 @@
+ORDINE DI ACQUISTO N. OA-2026-0412
+Data ordine: 18/11/2026
+Cliente: Esempio S.p.A., Milano
+Fornitore: Carta & Penne S.r.l., Torino
+- 50 risme carta A4         x 4,20 = 210,00
+- 20 confezioni di penne    x 6,50 = 130,00
+Totale ordine: 340,00 EUR + IVA
+Consegna richiesta entro il 30/11/2026

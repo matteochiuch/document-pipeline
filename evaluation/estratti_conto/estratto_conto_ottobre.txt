@@ -1,0 +1,9 @@
+BANCA ESEMPIO S.p.A.
+Estratto conto corrente dal 01/10/2026 al 31/10/2026
+Intestatario: Esempio S.r.l.
+IBAN: IT60 X054 2811 1010 0000 0123 456
+Saldo iniziale: 15.230,40 EUR
+02/10 Bonifico a fornitore      -2.100,00
+15/10 Incasso fattura n. 45      +366,00
+28/10 Commissioni                 -626,25
+Saldo finale: 12.870,15 EUR

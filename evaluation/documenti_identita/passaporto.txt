@@ -1,0 +1,9 @@
+PASSAPORTO / PASSPORT
+Tipo/Type: P   Codice/Code: ITA
+Passaporto n./Passport No.: YA0000000
+Cognome/Surname: BIANCHI
+Nome/Given names: LUCA
+Data di nascita/Date of birth: 02 FEB 1985
+Data di rilascio/Date of issue: 10 GEN 2020
+Data di scadenza/Date of expiry: 09 GEN 2030
+Autorità/Authority: Questura di Roma
