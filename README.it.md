@@ -1,5 +1,8 @@
 # document-pipeline
 
+[![tests](https://github.com/matteochiuch/document-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/matteochiuch/document-pipeline/actions/workflows/tests.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 [English](README.md) | **Italiano**
 
 Pipeline in Python che classifica i documenti di una cartella, ne estrae i
@@ -159,7 +162,9 @@ pip install -e ".[dev]"
 pytest -v
 ```
 
-I test non chiamano l'API: il classificatore AI viene provato con un client finto.
+I test non chiamano l'API: il classificatore AI viene provato con un client
+finto. Girano anche in automatico su GitHub Actions, con Python 3.10, 3.12 e
+3.14, a ogni push su `main` e a ogni pull request.
 
 ## Valutazione
 
@@ -207,3 +212,7 @@ Il rapporto misura:
 - Vengono letti solo file di testo (`.txt`); PDF e scansioni non ancora.
 - Gli importi sono numeri decimali (`float`), non `Decimal`: vanno bene per
   analisi e riepiloghi, non per calcoli contabili esatti.
+
+## Licenza
+
+[MIT](LICENSE)

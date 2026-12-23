@@ -1,5 +1,8 @@
 # document-pipeline
 
+[![tests](https://github.com/matteochiuch/document-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/matteochiuch/document-pipeline/actions/workflows/tests.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **English** | [Italiano](README.it.md)
 
 A Python pipeline that classifies the documents in a folder, extracts their
@@ -155,6 +158,8 @@ pytest -v
 ```
 
 Tests never call the API: the AI classifier is tested with a fake client.
+They also run automatically on GitHub Actions, on Python 3.10, 3.12 and 3.14,
+at every push to `main` and on every pull request.
 
 ## Evaluation
 
@@ -202,3 +207,7 @@ The report measures:
 - Amounts are floats, not `Decimal`: fine for analysis and summaries, not for
   exact accounting.
 - The program's messages, the categories file and the code comments are in Italian.
+
+## License
+
+[MIT](LICENSE)
