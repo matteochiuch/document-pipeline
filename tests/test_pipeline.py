@@ -1,5 +1,6 @@
 """Test della pipeline completa, su cartelle temporanee."""
 
+import json
 import logging
 from pathlib import Path
 
@@ -133,3 +134,16 @@ def test_documento_quasi_vuoto_va_in_revisione(tmp_path, caplog):
     assert summary["da_controllare"] == 1
     assert (archive / "da_controllare" / "fattura.txt").exists()
     assert "mancano troppi dati obbligatori" in caplog.text
+
+
+def test_json_accanto_a_ogni_documento(tmp_path, rules):
+    inbox, archive = tmp_path / "inbox", tmp_path / "archive"
+    write(inbox, "fattura.txt", b"FATTURA N. 1 - Totale 10 EUR")
+    write(inbox, "appunti.txt", b"lista della spesa")
+
+    process_inbox(inbox, archive, Registry(tmp_path / "registro.json"), rules)
+
+    data = json.loads((archive / "fatture" / "fattura.json").read_text(encoding="utf-8"))
+    assert data["category"] == "fatture"
+    assert data["folder"] == "fatture"
+    assert (archive / "da_controllare" / "appunti.json").exists()

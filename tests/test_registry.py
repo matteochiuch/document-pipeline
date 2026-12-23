@@ -9,6 +9,7 @@ from document_pipeline.registry import Registry
 def make_entry(name: str = "doc.txt") -> RegistryEntry:
     return RegistryEntry(
         file=name,
+        folder="fatture",
         category="fatture",
         confidence=Confidence.ALTA,
         reason="test",

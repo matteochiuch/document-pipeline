@@ -32,6 +32,16 @@ def move_to(path: Path, folder: Path) -> None:
     shutil.move(str(path), str(folder / path.name))
 
 
+def write_sidecar(document: Path, entry: RegistryEntry) -> None:
+    """Scrive accanto al documento un file JSON con i suoi dati.
+
+    Per fattura_45.txt il file si chiama fattura_45.json: così i dati
+    restano insieme al documento anche se lo si copia altrove.
+    """
+    sidecar = document.with_suffix(".json")
+    sidecar.write_text(entry.model_dump_json(indent=2), encoding="utf-8")
+
+
 def cross_check(
     name: str, text: str, result: ClassificationResult, checker: Classifier
 ) -> None:
@@ -61,9 +71,10 @@ def process_inbox(
     classifica con il classificatore indicato e lo sposta nella cartella
     della sua categoria, oppure tra i documenti da controllare se il
     classificatore non è sicuro o se mancano troppi dati obbligatori.
-    I documenti archiviati a cui mancano alcuni dati obbligatori vengono
-    contati come "da completare". Se è indicato un cross_checker, il suo
-    parere viene confrontato con quello del classificatore e un eventuale
+    Accanto a ogni documento archiviato viene scritto un file JSON con i
+    suoi dati. I documenti archiviati a cui mancano alcuni dati obbligatori
+    vengono contati come "da completare". Se è indicato un cross_checker, il
+    suo parere viene confrontato con quello del classificatore e un eventuale
     disaccordo finisce nel log.
     Restituisce un riepilogo dei conteggi.
     """
@@ -104,7 +115,8 @@ def process_inbox(
             cross_check(path.name, text, result, cross_checker)
 
         if result.needs_review:
-            move_to(path, archive / REVIEW_FOLDER)
+            folder = REVIEW_FOLDER
+            move_to(path, archive / folder)
             why = (
                 result.reason if result.confidence != Confidence.ALTA
                 else "mancano troppi dati obbligatori"
@@ -112,7 +124,8 @@ def process_inbox(
             logger.warning("[da controllare] %s (%s)", path.name, why)
             summary["da_controllare"] += 1
         else:
-            move_to(path, archive / result.category)
+            folder = result.category
+            move_to(path, archive / folder)
             logger.info("[%s] %s", result.category, path.name)
             summary["elaborati"] += 1
             if result.incomplete:
@@ -121,8 +134,9 @@ def process_inbox(
                 )
                 summary["da_completare"] += 1
 
-        registry.add(digest, RegistryEntry(
+        entry = RegistryEntry(
             file=path.name,
+            folder=folder,
             category=result.category,
             confidence=result.confidence,
             reason=result.reason,
@@ -130,7 +144,9 @@ def process_inbox(
             calculated=result.calculated,
             missing=result.missing,
             processed_at=datetime.now().replace(microsecond=0),
-        ))
+        )
+        registry.add(digest, entry)
+        write_sidecar(archive / folder / path.name, entry)
 
     registry.save()
     return summary

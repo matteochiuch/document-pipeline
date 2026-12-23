@@ -46,9 +46,14 @@ class ClassificationResult(BaseModel):
 
 
 class RegistryEntry(BaseModel):
-    """Le informazioni salvate nel registro per ogni documento elaborato."""
+    """Le informazioni salvate nel registro per ogni documento elaborato.
+
+    folder è la cartella dell'archivio in cui è finito il documento: la sua
+    categoria, oppure quella dei documenti da controllare.
+    """
 
     file: str
+    folder: str
     category: str
     confidence: Confidence
     reason: str
