@@ -70,12 +70,6 @@ def test_gli_strumenti_contengono_i_campi(config):
     ]
 
 
-def test_temperatura_zero(config):
-    client = FakeClient("altro", {"confidence": "alta", "reason": "x"})
-    AIClassifier(config, client=client, model="m")("testo")
-    assert client.calls[0]["temperature"] == 0
-
-
 def test_dati_estratti_insieme_alla_categoria(config):
     client = FakeClient("fatture", {
         "confidence": "alta", "reason": "c'è l'IVA",

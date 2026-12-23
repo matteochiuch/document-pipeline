@@ -127,7 +127,6 @@ class AIClassifier:
             response = self.client.messages.create(
                 model=self.model,
                 max_tokens=2000,
-                temperature=0,  # risposte il più possibile stabili
                 system=SYSTEM_PROMPT,
                 tools=self.tools,
                 tool_choice={"type": "any"},  # obbligatorio usare uno strumento
