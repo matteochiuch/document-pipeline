@@ -37,7 +37,7 @@ categorie:
     parole_chiave: [fattura, totale, iva]
     campi:
       - {nome: numero, tipo: testo, descrizione: numero del documento, obbligatorio: true}
-      - {nome: data, tipo: data, descrizione: data di emissione, obbligatorio: true}
+      - {nome: data, tipo: data, descrizione: "data di emissione di questo documento, non di altri documenti citati", obbligatorio: true}
       - {nome: fornitore, tipo: testo, descrizione: chi emette il documento, obbligatorio: true}
       - {nome: partita_iva_fornitore, tipo: testo}
       - {nome: cliente, tipo: testo, descrizione: a chi è intestato il documento}
@@ -68,9 +68,9 @@ categorie:
       - {nome: banca, tipo: testo, obbligatorio: true}
       - {nome: intestatario, tipo: testo, obbligatorio: true}
       - {nome: iban, tipo: testo}
-      - {nome: periodo_dal, tipo: data}
-      - {nome: periodo_al, tipo: data}
-      - {nome: saldo_iniziale, tipo: importo}
+      - {nome: periodo_dal, tipo: data, descrizione: "solo se il periodo è scritto: non ricavarlo dalle date dei movimenti"}
+      - {nome: periodo_al, tipo: data, descrizione: "solo se il periodo è scritto: non ricavarlo dalle date dei movimenti"}
+      - {nome: saldo_iniziale, tipo: importo, descrizione: "solo se scritto: non calcolarlo dai movimenti, che potrebbero essere parziali"}
       - {nome: saldo_finale, tipo: importo, obbligatorio: true}
       - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
 
@@ -117,7 +117,7 @@ categorie:
       - {nome: data, tipo: data, obbligatorio: true}
       - {nome: mittente, tipo: testo, obbligatorio: true}
       - {nome: destinatario, tipo: testo, obbligatorio: true}
-      - {nome: vettore, tipo: testo, descrizione: chi trasporta la merce}
+      - {nome: vettore, tipo: testo, descrizione: "nome di chi trasporta la merce; se il trasporto è a cura del mittente, il nome del mittente"}
       - {nome: numero_colli, tipo: numero}
       - {nome: peso_kg, tipo: numero, descrizione: "peso in kg; se è indicato in un'altra unità, convertirlo"}
       - {nome: riferimento_ordine, tipo: testo}
@@ -225,5 +225,5 @@ categorie:
       - {nome: tipo_riunione, tipo: testo, descrizione: "es. assemblea dei soci, riunione di progetto", obbligatorio: true}
       - {nome: data, tipo: data, obbligatorio: true}
       - {nome: luogo, tipo: testo, descrizione: "anche 'videochiamata' se la riunione è a distanza"}
-      - {nome: partecipanti, tipo: elenco}
+      - {nome: partecipanti, tipo: elenco, descrizione: "solo nome e cognome di ogni partecipante, senza il ruolo"}
       - {nome: decisioni, tipo: elenco, descrizione: le decisioni prese, una per elemento}
