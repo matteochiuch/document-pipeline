@@ -6,26 +6,31 @@
 **English** | [Italiano](README.it.md)
 
 A Python pipeline that classifies the documents in a folder, extracts their
-data and archives them, with an Excel summary. Document categories and the
-data to extract are defined in a configuration file.
+data and archives them, with an Excel summary. Document categories, the data
+to extract and the consistency checks are defined in a configuration file.
 
 This is a study project: all sample documents are synthetic.
 
 ## What it does
 
-1. Reads the `.txt` files in `data/inbox`.
-2. Detects duplicates by content (SHA-256 hash), even when file names differ.
-3. Classifies each document into one of the configured categories and
+1. Reads back the corrections made since the last run: values edited in the
+   Excel summary, categories chosen during review, documents moved by hand.
+2. Reads the `.txt` files in `data/inbox`.
+3. Detects duplicates by content (SHA-256 hash), even when file names differ.
+4. Classifies each document into one of the configured categories and
    extracts its data, either with an Anthropic AI model (`--ai`) or, in a
    much more limited way, with keyword rules.
-4. Archives each document in its category folder under `data/archive`, with a
+5. Checks that the extracted data is consistent (for example net amount + VAT
+   = total), without using the AI model.
+6. Archives each document in its category folder under `data/archive`, with a
    JSON file next to it containing its data. Two different documents with the
    same name never overwrite each other: the second one becomes `name_2.txt`.
-5. Sends to `da_controllare` (to review) the documents the classifier is not
-   sure about, and those missing most of their required data.
-6. Flags as "to complete" the documents missing some required data.
-7. Moves unreadable files to `errori` (errors) without stopping.
-8. Updates the summary `data/archive/riepilogo.xlsx`.
+7. Sends to `da_controllare` (to review) the documents the classifier is not
+   sure about, those missing most of their required data, and those that fail
+   a consistency check.
+8. Flags as "to complete" the documents missing some required data.
+9. Moves unreadable files to `errori` (errors) without stopping.
+10. Updates the summary `data/archive/riepilogo.xlsx`.
 
 ## Installation
 
@@ -70,14 +75,39 @@ data/archive/
 ```
 
 - **A JSON file next to each document**, with category, confidence, reason,
-  extracted data, calculated fields and missing fields.
+  extracted data, calculated fields, missing fields and failed checks.
 - **An Excel summary** with one sheet per category (always present, even when
   empty) and one for the documents to review. Each sheet has one column per
-  field, a link that opens the document, a "to complete" column, and the
-  values **calculated** by the model highlighted in yellow. Dates and amounts
-  are real values: they can be sorted, filtered and summed. The summary is
-  rebuilt with the whole archive at every run; if it is open in Excel, the
-  program asks to close it.
+  field, a link that opens the document, a "to complete" column, a free "Nota"
+  (note) column, and the values **calculated** by the model highlighted in
+  yellow. Dates and amounts are real values: they can be sorted, filtered and
+  summed. The review sheet also shows the failed consistency checks. The
+  summary is rebuilt with the whole archive at every run; if it is open in
+  Excel, the program asks to close it.
+
+## Correcting the results
+
+Corrections are made where the user already works, and are never lost when
+the summary is rebuilt. At every run, before processing new documents, the
+program reads them back:
+
+- **Values edited in the Excel** (in the category sheets) are saved to the
+  archive. A corrected value is no longer highlighted as calculated, and a
+  document whose missing data has been filled in is no longer "to complete".
+  An invalid value (text in an amount, for example) is ignored and logged.
+- **In the review sheet**, writing a category name in the "Categoria corretta"
+  column moves the document to that category. If it is the proposed category,
+  the extracted data is kept; otherwise the document arrives "to complete",
+  because the fields of the new category are different.
+- **Documents moved by hand** between the archive folders are found again by
+  their hash, and their category is updated.
+- The **"Nota" column** is kept as it is.
+
+Rows are recognized by a hidden ID column, so the sheets can be sorted and
+filtered freely. Deleting a row does not delete the document. Every
+correction is appended to `data/correzioni.jsonl` (date, document, field, old
+and new value): a record of where the model goes wrong. All of this happens in
+Python, without calling the AI model.
 
 ## Customizing the categories
 
@@ -87,13 +117,30 @@ description for the AI model and the fields to extract. Each field has a type
 (`testo` text, `data` date, `importo` amount, `numero` number, `elenco` list,
 `si_no` yes/no), an optional description and a flag for required fields.
 
+Each category can also have **consistency checks** (`controlli`), run by the
+program on the extracted data:
+
+```yaml
+controlli:
+  - {tipo: somma, campi: [imponibile, iva], uguale_a: totale}
+  - {tipo: date_in_ordine, prima: data_rilascio, dopo: data_scadenza}
+```
+
+- `somma` (sum): the sum of the fields equals the last one, within one cent;
+- `date_in_ordine` (dates in order): the first date is not after the second.
+
+A document that fails a check goes to review, with an explanation such as
+`imponibile + iva (1000.00 + 220.00 = 1220.00) diverso da totale (1250.00)`.
+A check is skipped when one of its fields is missing.
+
 After every change, check the file:
 
 ```bash
 python -m document_pipeline.config
 ```
 
-Errors are explained (in Italian) with their position in the file. The default
+Errors are explained (in Italian) with their position in the file, including
+checks that use a missing field or a field of the wrong type. The default
 file contains 14 categories for a typical company: invoices, expense receipts,
 bank statements, quotes, purchase orders, delivery notes, contracts, insurance
 policies, CVs, payslips, identity documents, certificates, minutes and other.
@@ -133,6 +180,8 @@ model is `claude-haiku-5-5`; it can be changed with the
   infer data through reasoning. If a value is missing, the field stays empty.
 - **Extracted data is validated** with Pydantic: a date that is not a date or
   an amount that is not a number sends the document to review.
+- **Consistency checks are done in code**, not by the model: language models
+  are not reliable at arithmetic, and the checks cost no tokens.
 - **No document is ever lost**: if the API call fails, the document goes to review.
 - **Keyword rules act as a cross-check**: disagreements with the model are only logged.
 - **Prompt caching**: instructions and tools, identical for every document,
@@ -140,9 +189,10 @@ model is `claude-haiku-5-5`; it can be changed with the
 
 ### Costs
 
-With `claude-haiku-5-5` and the 14 default categories, on the test set each
-document uses about 8,100 cached tokens, 300 input tokens and 300 output
-tokens: about **$0.0003 per document**, or about $0.30 per 1,000 documents.
+With `claude-haiku-5-5` and the 14 default categories, on the test sets each
+document uses about 8,000 cached tokens, 300–400 input tokens and 300–350
+output tokens: about **$0.0003 per document**, or about $0.30 per 1,000
+documents. Corrections and consistency checks add no cost.
 
 ### Privacy
 
@@ -163,15 +213,25 @@ at every push to `main` and on every pull request.
 
 ## Evaluation
 
-The `evaluation/` folder contains a test set of 37 synthetic documents, in one
-subfolder per category, including edge cases between similar categories (a
-taxi receipt, a quote with a signature line, an order confirmation...). Next
-to the documents, `.atteso.json` files contain the expected values of the
-data; several acceptable answers are written as `{"oppure": [...]}`.
+There are two test sets of synthetic documents, in one subfolder per
+category. Next to the documents, `.atteso.json` files contain the expected
+values of the data; several acceptable answers are written as
+`{"oppure": [...]}`.
+
+- **`evaluation/`, development set** (37 documents): includes edge cases
+  between similar categories (a taxi receipt, a quote with a signature line,
+  an order confirmation...). The category descriptions were improved by
+  looking at its errors.
+- **`evaluation_finale/`, held-out set** (17 documents): written in a
+  different style (an invoice with a messy layout, a quote inside an email,
+  OCR errors, English documents...). It is never used to improve the
+  configuration: it is only measured at the start and at the end of a stage,
+  to see how the program behaves on documents it has never seen.
 
 ```bash
 python -m document_pipeline.evaluate
 python -m document_pipeline.evaluate --ai
+python -m document_pipeline.evaluate --ai --dataset evaluation_finale
 python -m document_pipeline.evaluate --ai --model claude-sonnet-5-5
 ```
 
@@ -187,22 +247,37 @@ The report measures:
 
 **Classification**
 
-| Classifier               | Correct        | Silent errors |
-|--------------------------|----------------|---------------|
-| Keyword rules (baseline) | 20 / 37 (54%)  | 5             |
-| AI (claude-haiku-5-5)    | 37 / 37 (100%) | 0             |
+| Classifier               | Development (37) | Held-out (17)  | Silent errors |
+|--------------------------|------------------|----------------|---------------|
+| Keyword rules (baseline) | 20 / 37 (54%)    | 9 / 17 (53%)   | 5 / 0         |
+| AI (claude-haiku-5-5)    | 37 / 37 (100%)   | 17 / 17 (100%) | 0 / 0         |
 
 **Data extraction (AI)**
 
-202 fields checked: 202 correct, 0 invented, 0 wrong, 0 missed.
+| Test set         | Fields | Correct    | Invented | Wrong | Missed |
+|------------------|--------|------------|----------|-------|--------|
+| Development (37) | 202    | 201 (99%)  | 1        | 0     | 0      |
+| Held-out (17)    | 97     | 95 (98%)   | 0        | 2     | 0      |
+
+Results vary slightly from run to run, because the model does not always
+answer in exactly the same way: on the development set between 201 and 202
+correct fields, on the held-out set between 94 and 95. On the held-out set,
+one of the two wrong values is a real error (an email address instead of the
+customer's name); the other is a correct answer written with more words than
+expected (see the limitations). The consistency checks sent no document with
+correct data to review.
 
 ## Known limitations
 
-- The test set is small and synthetic, and the category descriptions were
-  improved by looking at its errors: results must be confirmed on real,
-  unseen documents.
-- Language models are not reliable at multi-step arithmetic: consistency
-  checks on calculated values are still to be done.
+- The test sets are small and synthetic: results must be confirmed on real
+  documents.
+- The evaluation compares words exactly: a correct value written differently
+  (for example a longer description of a contract's duration) is counted as
+  wrong, unless it is listed among the acceptable answers.
+- On documents without a date that refer to other documents (a credit note
+  that cites the original invoice, for example), the model sometimes takes
+  the date of the cited document.
+- Consistency checks cover sums and the order of dates only.
 - Only text files (`.txt`) are read; PDFs and scans are not supported yet.
 - Amounts are floats, not `Decimal`: fine for analysis and summaries, not for
   exact accounting.
