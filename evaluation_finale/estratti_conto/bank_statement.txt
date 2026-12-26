@@ -1,0 +1,11 @@
+NORTHERN BANK plc
+Account statement
+Account holder: Example Ltd
+Sort code 00-00-00   Account no. 12345678
+Statement period: 1 November 2026 to 30 November 2026
+
+Opening balance                    £8,420.00
+03 Nov  Payment from client        +£2,500.00
+12 Nov  Rent                       -£1,800.00
+27 Nov  Utilities                    -£310.50
+Closing balance                    £8,809.50

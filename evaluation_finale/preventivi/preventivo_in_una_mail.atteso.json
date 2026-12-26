@@ -1,0 +1,9 @@
+{
+  "fornitore": {"oppure": ["Grafiche Villa S.n.c.", "Grafiche Villa"]},
+  "cliente": {"oppure": ["Esempio S.p.A.", "Esempio", null]},
+  "data": "2026-12-03",
+  "totale": 1450.0,
+  "valuta": "EUR",
+  "valido_fino_al": {"oppure": ["2026-12-18", null]},
+  "numero": null
+}

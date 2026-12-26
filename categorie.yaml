@@ -22,6 +22,16 @@
 #   obbligatorio:  facoltativo (default: false); se il dato manca,
 #                  il documento viene segnato come "da completare"
 #
+# Per ogni categoria si possono aggiungere dei controlli di coerenza sui
+# dati estratti (facoltativi). Se un controllo non è superato, il documento
+# va tra quelli da controllare. I controlli sono fatti dal programma, senza
+# usare il modello AI, e vengono saltati se manca uno dei campi.
+#   {tipo: somma, campi: [imponibile, iva], uguale_a: totale}
+#                  la somma dei campi è uguale all'ultimo (con un
+#                  centesimo di tolleranza); campi di tipo importo o numero
+#   {tipo: date_in_ordine, prima: data_rilascio, dopo: data_scadenza}
+#                  la prima data non viene dopo la seconda; campi di tipo data
+#
 # La categoria "altro" esiste sempre, anche se non è elencata qui:
 # raccoglie i documenti che non rientrano in nessuna categoria.
 
@@ -45,6 +55,8 @@ categorie:
       - {nome: iva, tipo: importo, descrizione: importo dell'IVA}
       - {nome: totale, tipo: importo, descrizione: importo totale da pagare, obbligatorio: true}
       - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
+    controlli:
+      - {tipo: somma, campi: [imponibile, iva], uguale_a: totale}
 
   - nome: note_spese
     descrizione: >-
@@ -73,6 +85,8 @@ categorie:
       - {nome: saldo_iniziale, tipo: importo, descrizione: "solo se scritto: non calcolarlo dai movimenti, che potrebbero essere parziali"}
       - {nome: saldo_finale, tipo: importo, obbligatorio: true}
       - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
+    controlli:
+      - {tipo: date_in_ordine, prima: periodo_dal, dopo: periodo_al}
 
   # --- Acquisti e logistica ---------------------------------------------------
 
@@ -91,6 +105,8 @@ categorie:
       - {nome: totale, tipo: importo, obbligatorio: true}
       - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
       - {nome: valido_fino_al, tipo: data, descrizione: "data di scadenza dell'offerta; si può calcolare dalla data e dalla validità in giorni"}
+    controlli:
+      - {tipo: date_in_ordine, prima: data, dopo: valido_fino_al}
 
   - nome: ordini_acquisto
     descrizione: >-
@@ -105,6 +121,8 @@ categorie:
       - {nome: totale, tipo: importo}
       - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
       - {nome: data_consegna, tipo: data, descrizione: data di consegna richiesta o prevista}
+    controlli:
+      - {tipo: date_in_ordine, prima: data, dopo: data_consegna}
 
   - nome: ddt
     descrizione: >-
@@ -153,6 +171,8 @@ categorie:
       - {nome: valuta, tipo: testo, descrizione: "codice della valuta, es. EUR"}
       - {nome: data_inizio, tipo: data}
       - {nome: data_scadenza, tipo: data, obbligatorio: true}
+    controlli:
+      - {tipo: date_in_ordine, prima: data_inizio, dopo: data_scadenza}
 
   # --- Persone (HR) -----------------------------------------------------------
 
@@ -199,6 +219,9 @@ categorie:
       - {nome: data_rilascio, tipo: data}
       - {nome: data_scadenza, tipo: data}
       - {nome: ente_rilascio, tipo: testo, descrizione: "chi ha rilasciato il documento, es. Comune di Milano"}
+    controlli:
+      - {tipo: date_in_ordine, prima: data_nascita, dopo: data_rilascio}
+      - {tipo: date_in_ordine, prima: data_rilascio, dopo: data_scadenza}
 
   # --- Altri documenti --------------------------------------------------------
 
@@ -214,6 +237,8 @@ categorie:
       - {nome: ente, tipo: testo, descrizione: chi rilascia il certificato, obbligatorio: true}
       - {nome: data_rilascio, tipo: data}
       - {nome: data_scadenza, tipo: data, descrizione: "si può calcolare dalla data di rilascio e dalla validità"}
+    controlli:
+      - {tipo: date_in_ordine, prima: data_rilascio, dopo: data_scadenza}
 
   - nome: verbali
     descrizione: >-

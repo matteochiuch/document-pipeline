@@ -6,10 +6,11 @@ from pathlib import Path
 
 from document_pipeline.classifier import RulesClassifier
 from document_pipeline.config import ConfigError, load_config
+from document_pipeline.corrections import apply_corrections
 from document_pipeline.logging_config import setup_logging
 from document_pipeline.pipeline import process_inbox
 from document_pipeline.registry import Registry
-from document_pipeline.summary import write_summary
+from document_pipeline.summary import SUMMARY_NAME, write_summary
 
 logger = logging.getLogger(__name__)
 
@@ -65,14 +66,17 @@ def main() -> None:
 
     archive = data_dir / "archive"
     registry = Registry(data_dir / "registro.json")
+    # Prima di tutto le correzioni dell'utente (Excel e documenti spostati),
+    # altrimenti il nuovo Excel le cancellerebbe.
+    corrections = apply_corrections(archive, registry, config, data_dir / "correzioni.jsonl")
     summary = process_inbox(inbox, archive, registry, classifier, cross_checker)
-    write_summary(registry, config, archive / "riepilogo.xlsx")
+    write_summary(registry, config, archive / SUMMARY_NAME)
 
     logger.info(
         "Fatto: %d elaborati (%d da completare), %d da controllare, "
-        "%d duplicati, %d errori.",
+        "%d duplicati, %d errori, %d correzioni lette.",
         summary["elaborati"], summary["da_completare"], summary["da_controllare"],
-        summary["duplicati"], summary["errori"],
+        summary["duplicati"], summary["errori"], corrections,
     )
     if args.ai:
         usage = classifier.usage

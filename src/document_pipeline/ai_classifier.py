@@ -8,7 +8,7 @@ import anthropic
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
-from document_pipeline.config import OTHER, Config
+from document_pipeline.config import OTHER, Config, run_checks
 from document_pipeline.models import ClassificationResult, Confidence
 
 logger = logging.getLogger(__name__)
@@ -153,6 +153,9 @@ class AIClassifier:
         self.required = {
             category.nome: category.required_fields for category in config.categorie
         }
+        self.checks = {
+            category.nome: category.controlli for category in config.categorie
+        }
         # Istruzioni con un "segnalibro" per la cache: strumenti e istruzioni
         # sono uguali per ogni documento, quindi vengono memorizzati dall'API
         # e dalla seconda chiamata costano molto meno. Il documento, che
@@ -218,4 +221,7 @@ class AIClassifier:
             # Se manca più della metà dei dati obbligatori, il documento
             # è probabilmente inutile: lo decide una persona.
             "too_many_missing": len(missing) > len(required) / 2,
+            # I controlli di coerenza (somme, ordine delle date) si fanno in
+            # Python: non costano token. Se uno fallisce, revisione.
+            "failed_checks": run_checks(self.checks[result.category], extracted),
         })

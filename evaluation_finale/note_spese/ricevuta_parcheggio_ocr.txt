@@ -1,0 +1,8 @@
+PARK  CENTRO  SRL
+Parcheggio P2 - Aeroporto Linate
+RICEVUTA    N.  00451
+Ingresso  14/12/26  07:52
+Uscita    14/12/26  19:10
+Tempo sosta  11h 18m
+T0TALE   E  24,OO
+Pagato con carta

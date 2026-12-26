@@ -1,0 +1,9 @@
+{
+  "numero": "4500017733",
+  "data": "2026-12-02",
+  "fornitore": "Office Supplies Direct Ltd",
+  "cliente": {"oppure": ["Example Ltd", "Example Ltd, Leeds"]},
+  "totale": 860.0,
+  "valuta": "GBP",
+  "data_consegna": "2026-12-16"
+}

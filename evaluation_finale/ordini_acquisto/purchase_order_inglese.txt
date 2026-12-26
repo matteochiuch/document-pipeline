@@ -1,0 +1,11 @@
+PURCHASE ORDER
+PO number: 4500017733
+Date: 2 December 2026
+Buyer: Example Ltd, Leeds
+Supplier: Office Supplies Direct Ltd
+
+Item                      Qty   Unit price   Total
+Ergonomic chair            4      £180.00   £720.00
+Desk lamp                  4       £35.00   £140.00
+                                   Total:   £860.00
+Requested delivery date: 16 December 2026

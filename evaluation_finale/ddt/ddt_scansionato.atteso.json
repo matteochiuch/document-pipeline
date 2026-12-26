@@ -1,0 +1,10 @@
+{
+  "numero": {"oppure": ["1187/B", "1187 / B", "1187"]},
+  "data": "2026-12-15",
+  "mittente": {"oppure": ["Metalli Lombardi S.p.A.", "Metalli Lombardi S.p.A. - Brescia"]},
+  "destinatario": {"oppure": ["Officina Ferri snc", "Officina Ferri snc, via Roma 8, Cremona", "Officina Ferri snc, Cremona"]},
+  "vettore": "Autotrasporti Bassi",
+  "numero_colli": 3,
+  "peso_kg": 1250,
+  "riferimento_ordine": null
+}

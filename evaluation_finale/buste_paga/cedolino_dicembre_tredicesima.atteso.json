@@ -1,0 +1,8 @@
+{
+  "dipendente": {"oppure": ["Andrea Bianchi", "Bianchi Andrea"]},
+  "datore_lavoro": "Officina Ferri snc",
+  "periodo": {"oppure": ["dicembre 2026", "12/2026", "2026-12"]},
+  "retribuzione_lorda": 3702.0,
+  "retribuzione_netta": 2690.6,
+  "valuta": {"oppure": ["EUR", null]}
+}
