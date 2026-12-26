@@ -1,0 +1,9 @@
+{
+  "nome_cognome": "Elena Riva",
+  "email": "elena.riva@example.com",
+  "telefono": {"oppure": ["+39 333 000 1122", "333 000 1122"]},
+  "ruolo_attuale": "Data Analyst",
+  "anni_esperienza": {"oppure": [7, null]},
+  "competenze": {"oppure": [["Python", "SQL", "Power BI", "Excel avanzato"], ["Python", "SQL", "Power BI", "Excel"]]},
+  "lingue": {"oppure": [["Italiano (madrelingua)", "Inglese (C1)", "Francese (B1)"], ["Inglese (C1)", "Francese (B1)"]]}
+}

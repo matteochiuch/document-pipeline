@@ -1,0 +1,9 @@
+{
+  "tipo_documento": {"oppure": ["patente di guida", "patente"]},
+  "numero": "U1A2B3C4D5E",
+  "intestatario": {"oppure": ["Giulia Rossi", "Rossi Giulia"]},
+  "data_nascita": "1993-07-22",
+  "data_rilascio": "2015-09-18",
+  "data_scadenza": "2026-07-22",
+  "ente_rilascio": {"oppure": ["MIT-UCO", "MIT - UCO", "Ministero delle Infrastrutture e dei Trasporti", "Motorizzazione"]}
+}

@@ -1,0 +1,11 @@
+{
+  "numero": "312",
+  "data": "2026-11-28",
+  "fornitore": "Carta & Penne S.r.l.",
+  "partita_iva_fornitore": "11223344556",
+  "cliente": "Esempio S.p.A.",
+  "imponibile": 340.0,
+  "iva": 74.8,
+  "totale": 414.8,
+  "valuta": "EUR"
+}

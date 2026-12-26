@@ -1,0 +1,11 @@
+{
+  "numero": {"oppure": ["2026/0091", "2026/91"]},
+  "data": "2026-12-07",
+  "fornitore": {"oppure": ["Termoidraulica Brambilla SNC di Brambilla G. & C.", "Termoidraulica Brambilla SNC", "Termoidraulica Brambilla"]},
+  "partita_iva_fornitore": "07654321098",
+  "cliente": {"oppure": ["Condominio Parco dei Tigli", "Condominio Parco dei Tigli, Monza"]},
+  "imponibile": 1000.0,
+  "iva": 220.0,
+  "totale": 1220.0,
+  "valuta": "EUR"
+}

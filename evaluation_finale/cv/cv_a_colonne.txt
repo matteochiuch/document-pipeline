@@ -1,0 +1,12 @@
+ELENA RIVA
+elena.riva@example.com | +39 333 000 1122 | Torino
+
+ESPERIENZE
+2021 - 2025   Data Analyst           Logistica Nord S.p.A.
+2018 - 2021   Junior Analyst         Studio Contabile Ferraris
+
+FORMAZIONE
+2018   Laurea in Statistica, Università di Torino
+
+COMPETENZE    Python, SQL, Power BI, Excel avanzato
+LINGUE        Italiano (madrelingua), Inglese (C1), Francese (B1)
