@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from document_pipeline.models import ClassificationResult, Confidence, RegistryEntry
+from document_pipeline.models import ClassificationResult, RegistryEntry
 from document_pipeline.registry import Registry
 
 logger = logging.getLogger(__name__)
@@ -60,7 +60,9 @@ def write_sidecar(document: Path, entry: RegistryEntry) -> None:
     restano insieme al documento anche se lo si copia altrove.
     """
     sidecar = document.with_suffix(".json")
-    sidecar.write_text(entry.model_dump_json(indent=2), encoding="utf-8")
+    sidecar.write_text(
+        entry.model_dump_json(indent=2), encoding="utf-8"
+    )
 
 
 def cross_check(
@@ -91,14 +93,10 @@ def process_inbox(
     se non si riesce a leggerlo lo sposta tra gli errori; altrimenti lo
     classifica con il classificatore indicato e lo sposta nella cartella
     della sua categoria, oppure tra i documenti da controllare se il
-    classificatore non è sicuro o se mancano troppi dati obbligatori.
-    Se nella cartella c'è già un file con lo stesso nome, il nuovo viene
-    rinominato (fattura_2.txt, fattura_3.txt...) invece di sovrascriverlo.
-    Accanto a ogni documento archiviato viene scritto un file JSON con i
-    suoi dati. I documenti archiviati a cui mancano alcuni dati obbligatori
-    vengono contati come "da completare". Se è indicato un cross_checker, il
-    suo parere viene confrontato con quello del classificatore e un eventuale
-    disaccordo finisce nel log.
+    classificatore non è sicuro. I documenti archiviati a cui mancano dati
+    obbligatori vengono contati come "da completare". Se è indicato un
+    cross_checker, il suo parere viene confrontato con quello del
+    classificatore e un eventuale disaccordo finisce nel log.
     Restituisce un riepilogo dei conteggi.
     """
     summary = {
@@ -140,11 +138,7 @@ def process_inbox(
         if result.needs_review:
             folder = REVIEW_FOLDER
             archived = move_to(path, archive / folder)
-            why = (
-                result.reason if result.confidence != Confidence.ALTA
-                else "mancano troppi dati obbligatori"
-            )
-            logger.warning("[da controllare] %s (%s)", path.name, why)
+            logger.warning("[da controllare] %s (%s)", path.name, result.review_reason)
             summary["da_controllare"] += 1
         else:
             folder = result.category
@@ -166,6 +160,7 @@ def process_inbox(
             extracted=result.extracted,
             calculated=result.calculated,
             missing=result.missing,
+            failed_checks=result.failed_checks,
             processed_at=datetime.now().replace(microsecond=0),
         )
         registry.add(digest, entry)

@@ -2,7 +2,7 @@
 
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
 from pydantic import (
@@ -61,6 +61,93 @@ class FieldSpec(BaseModel):
         return schema
 
 
+# Tolleranza dei controlli sulle somme: un centesimo, per gli arrotondamenti.
+TOLERANCE = 0.01
+
+
+class SumCheck(BaseModel):
+    """Controllo di coerenza: la somma di alcuni campi è uguale a un altro campo.
+
+    Esempio nel file: {tipo: somma, campi: [imponibile, iva], uguale_a: totale}
+    """
+
+    tipo: Literal["somma"]
+    campi: list[str] = Field(min_length=2)
+    uguale_a: str
+
+    @property
+    def fields(self) -> list[str]:
+        return [*self.campi, self.uguale_a]
+
+    @property
+    def allowed_types(self) -> set[str]:
+        return {"importo", "numero"}
+
+    def describe(self) -> str:
+        return f"{' + '.join(self.campi)} = {self.uguale_a}"
+
+    def failure(self, data: dict) -> str | None:
+        """La spiegazione dell'errore, oppure None se il controllo è superato."""
+        addends = [data[name] for name in self.campi]
+        total = sum(addends)
+        if abs(total - data[self.uguale_a]) <= TOLERANCE + 1e-9:
+            return None
+        numbers = " + ".join(f"{value:.2f}" for value in addends)
+        return (
+            f"{' + '.join(self.campi)} ({numbers} = {total:.2f}) "
+            f"diverso da {self.uguale_a} ({data[self.uguale_a]:.2f})"
+        )
+
+
+class DateOrderCheck(BaseModel):
+    """Controllo di coerenza: una data non viene dopo un'altra.
+
+    Esempio nel file: {tipo: date_in_ordine, prima: data_rilascio, dopo: data_scadenza}
+    """
+
+    tipo: Literal["date_in_ordine"]
+    prima: str
+    dopo: str
+
+    @property
+    def fields(self) -> list[str]:
+        return [self.prima, self.dopo]
+
+    @property
+    def allowed_types(self) -> set[str]:
+        return {"data"}
+
+    def describe(self) -> str:
+        return f"{self.prima} non dopo {self.dopo}"
+
+    def failure(self, data: dict) -> str | None:
+        """La spiegazione dell'errore, oppure None se il controllo è superato."""
+        first, second = data[self.prima], data[self.dopo]
+        if date.fromisoformat(first) <= date.fromisoformat(second):
+            return None
+        return f"{self.prima} ({first}) viene dopo {self.dopo} ({second})"
+
+
+# Un controllo è uno dei tipi qui sopra: il campo "tipo" dice quale.
+Check = Annotated[SumCheck | DateOrderCheck, Field(discriminator="tipo")]
+
+
+def run_checks(checks: list, data: dict) -> list[str]:
+    """Esegue i controlli sui dati estratti e restituisce gli errori trovati.
+
+    Un controllo viene saltato se manca uno dei suoi campi: i dati mancanti
+    sono già segnalati come "da completare".
+    """
+    failures = []
+    for check in checks:
+        if any(data.get(name) is None for name in check.fields):
+            continue
+        failure = check.failure(data)
+        if failure:
+            failures.append(failure)
+    return failures
+
+
 class CategorySpec(BaseModel):
     """La descrizione di una categoria di documenti."""
 
@@ -68,6 +155,7 @@ class CategorySpec(BaseModel):
     descrizione: str = Field(min_length=1)
     parole_chiave: list[str] = []
     campi: list[FieldSpec] = []
+    controlli: list[Check] = []
 
     @field_validator("parole_chiave")
     @classmethod
@@ -82,6 +170,25 @@ class CategorySpec(BaseModel):
         if duplicates:
             raise ValueError(f"campi ripetuti: {', '.join(sorted(duplicates))}")
         return fields
+
+    @model_validator(mode="after")
+    def checks_use_known_fields(self) -> "CategorySpec":
+        """Ogni controllo deve usare campi della categoria, del tipo giusto."""
+        types = {field.nome: field.tipo for field in self.campi}
+        for number, check in enumerate(self.controlli, start=1):
+            for name in check.fields:
+                if name not in types:
+                    raise ValueError(
+                        f"il controllo {number} usa il campo '{name}', "
+                        f"che non esiste in questa categoria"
+                    )
+                if types[name] not in check.allowed_types:
+                    allowed = " oppure ".join(sorted(check.allowed_types))
+                    raise ValueError(
+                        f"il controllo {number} usa il campo '{name}', "
+                        f"che è di tipo {types[name]}: serve {allowed}"
+                    )
+        return self
 
     @property
     def required_fields(self) -> list[str]:
@@ -134,7 +241,13 @@ MESSAGES = {
     "bool_parsing": "deve essere true oppure false",
     "list_type": "deve essere un elenco",
     "string_type": "deve essere un testo",
+    "too_short": "servono almeno due campi",
+    "union_tag_invalid": "tipo di controllo non ammesso: usa somma oppure date_in_ordine",
+    "union_tag_not_found": "manca il tipo del controllo (somma oppure date_in_ordine)",
 }
+
+# Come si chiama un elemento di ogni elenco del file, nei messaggi di errore.
+LIST_LABELS = {"categorie": "categoria", "campi": "campo", "controlli": "controllo"}
 
 
 def translate(item: dict) -> str:
@@ -166,8 +279,10 @@ def describe_errors(error: ValidationError, data: dict) -> list[str]:
             if isinstance(step, int) and isinstance(node, list):
                 node = node[step] if step < len(node) else {}
                 name = node.get("nome") if isinstance(node, dict) else None
-                label = "categoria" if place == ["categorie"] else "campo"
+                label = LIST_LABELS.get(place[-1] if place else "", "elemento")
                 place[-1:] = [f"{label} '{name}'" if name else f"{label} {step + 1}"]
+            elif isinstance(node, dict) and node.get("tipo") == step:
+                continue  # Pydantic aggiunge il tipo del controllo: non serve
             else:
                 place.append(str(step))
                 node = node.get(step, {}) if isinstance(node, dict) else {}
@@ -216,6 +331,8 @@ def main() -> None:
             field.nome + ("*" if field.obbligatorio else "") for field in category.campi
         )
         print(f"  {category.nome:<20} {fields or '(nessun campo)'}")
+        for check in category.controlli:
+            print(f"  {'':<20} controllo: {check.describe()}")
     print("  (* = campo obbligatorio)")
 
 

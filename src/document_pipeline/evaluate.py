@@ -99,6 +99,21 @@ def evaluate(
     return report
 
 
+def check_dataset(dataset: Path, categories: list[str]) -> None:
+    """Controlla che il set di prova esista e contenga documenti.
+
+    Senza questo controllo, una cartella sbagliata darebbe "0 documenti"
+    senza spiegare il perché.
+    """
+    if not dataset.is_dir():
+        raise SystemExit(f"La cartella {dataset} non esiste.")
+    if not any(any((dataset / name).glob("*.txt")) for name in categories):
+        raise SystemExit(
+            f"Nessun documento in {dataset}: servono sottocartelle con i nomi "
+            f"delle categorie (per esempio {dataset}/fatture) che contengono file .txt."
+        )
+
+
 def print_report(report: EvaluationReport) -> None:
     """Stampa il rapporto di valutazione."""
     print(f"Documenti valutati: {report.total}")
@@ -187,6 +202,7 @@ def main() -> None:
         config = load_config(args.config)
     except ConfigError as error:
         raise SystemExit(str(error))
+    check_dataset(Path(args.dataset), config.names)
 
     if not args.ai:
         print("Classificatore: regole")
