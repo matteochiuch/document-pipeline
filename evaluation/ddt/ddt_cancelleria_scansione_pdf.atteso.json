@@ -1,0 +1,10 @@
+{
+  "numero": "845",
+  "data": "2026-11-21",
+  "mittente": {"oppure": ["Carta & Penne S.r.l.", "Carta & Penne S.r.l., Torino"]},
+  "destinatario": {"oppure": ["Esempio S.p.A.", "Esempio S.p.A., Milano"]},
+  "vettore": "Trasporti Veloci S.n.c.",
+  "numero_colli": 6,
+  "peso_kg": 180,
+  "riferimento_ordine": "OA-2026-0412"
+}

@@ -1,0 +1,8 @@
+{
+  "tipo_contratto": {"oppure": ["locazione", "contratto di locazione"]},
+  "parti": null,
+  "data_firma": null,
+  "durata": {"oppure": ["4 anni, rinnovabile per altri 4", "4 anni", "4+4 anni"]},
+  "importo": 900.0,
+  "rinnovo_automatico": {"oppure": [null, false]}
+}

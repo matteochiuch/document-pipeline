@@ -1,7 +1,8 @@
 """Misura dell'accuratezza del classificatore su un set di prova.
 
 Il set di prova è una cartella con una sottocartella per categoria: il nome
-della sottocartella è la categoria giusta dei documenti che contiene.
+della sottocartella è la categoria giusta dei documenti che contiene
+(testi, PDF o immagini).
 Se accanto a un documento c'è il file dei valori attesi (.atteso.json),
 viene misurata anche l'estrazione dei dati.
 """
@@ -16,6 +17,7 @@ from document_pipeline.extraction_check import (
     INVENTED, MISSED, WRONG, FieldError, check_document, load_expected,
 )
 from document_pipeline.pipeline import Classifier
+from document_pipeline.reader import DEFAULT_MAX_PAGES, is_document, read_document
 
 
 @dataclass
@@ -47,8 +49,16 @@ class EvaluationReport:
         return [error for error in self.field_errors if error.kind == kind]
 
 
+def documents_in(folder: Path) -> list[Path]:
+    """I documenti di una cartella del set di prova (i file .atteso.json non lo sono)."""
+    if not folder.is_dir():
+        return []
+    return sorted(path for path in folder.iterdir() if is_document(path))
+
+
 def evaluate(
-    dataset: Path, classifier: Classifier, categories: list[str]
+    dataset: Path, classifier: Classifier, categories: list[str],
+    max_pages: int = DEFAULT_MAX_PAGES,
 ) -> EvaluationReport:
     """Classifica tutti i documenti del set di prova e confronta i risultati.
 
@@ -57,9 +67,8 @@ def evaluate(
     report = EvaluationReport()
 
     for category in categories:
-        folder = dataset / category
-        for path in sorted(folder.glob("*.txt")):
-            result = classifier(path.read_text(encoding="utf-8"))
+        for path in documents_in(dataset / category):
+            result = classifier(read_document(path, max_pages))
             ok = result.category == category
 
             report.total += 1
@@ -107,10 +116,10 @@ def check_dataset(dataset: Path, categories: list[str]) -> None:
     """
     if not dataset.is_dir():
         raise SystemExit(f"La cartella {dataset} non esiste.")
-    if not any(any((dataset / name).glob("*.txt")) for name in categories):
+    if not any(documents_in(dataset / name) for name in categories):
         raise SystemExit(
             f"Nessun documento in {dataset}: servono sottocartelle con i nomi "
-            f"delle categorie (per esempio {dataset}/fatture) che contengono file .txt."
+            f"delle categorie (per esempio {dataset}/fatture) che contengono documenti."
         )
 
 
@@ -197,6 +206,10 @@ def main() -> None:
         "--model", default=None,
         help="modello AI da usare (default: quello del file .env, o claude-haiku-5-5)",
     )
+    parser.add_argument(
+        "--max-pages", type=int, default=DEFAULT_MAX_PAGES,
+        help=f"pagine di una scansione inviate al massimo al modello (default: {DEFAULT_MAX_PAGES})",
+    )
     args = parser.parse_args()
     try:
         config = load_config(args.config)
@@ -206,7 +219,9 @@ def main() -> None:
 
     if not args.ai:
         print("Classificatore: regole")
-        print_report(evaluate(Path(args.dataset), RulesClassifier(config), config.names))
+        print_report(evaluate(
+            Path(args.dataset), RulesClassifier(config), config.names, args.max_pages
+        ))
         return
 
     # L'import è qui dentro perché serve solo con --ai.
@@ -215,7 +230,7 @@ def main() -> None:
     load_api_key()
     classifier = AIClassifier(config, model=args.model)
     print(f"Classificatore: AI ({classifier.model})")
-    print_report(evaluate(Path(args.dataset), classifier, config.names))
+    print_report(evaluate(Path(args.dataset), classifier, config.names, args.max_pages))
     print()
     print_usage(classifier.usage)
 

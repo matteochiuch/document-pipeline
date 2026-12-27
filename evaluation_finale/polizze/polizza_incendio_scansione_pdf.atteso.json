@@ -1,0 +1,9 @@
+{
+  "compagnia": "Sicura Assicurazioni S.p.A.",
+  "numero_polizza": "INC/2026/0077",
+  "contraente": "Magazzini Generali Rossi S.r.l.",
+  "premio": 3150.0,
+  "valuta": "EUR",
+  "data_inizio": {"oppure": ["2026-12-31", "2027-01-01"]},
+  "data_scadenza": {"oppure": ["2027-12-31", "2028-01-01"]}
+}

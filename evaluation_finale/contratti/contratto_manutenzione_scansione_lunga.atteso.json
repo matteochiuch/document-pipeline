@@ -1,0 +1,8 @@
+{
+  "tipo_contratto": {"oppure": ["manutenzione", "contratto di manutenzione", "manutenzione impianti di climatizzazione", "manutenzione degli impianti di climatizzazione"]},
+  "parti": ["Esempio S.p.A.", "Clima Service S.r.l."],
+  "data_firma": "2026-12-11",
+  "durata": {"oppure": ["un anno", "1 anno", "un anno, rinnovabile tacitamente", "un anno dalla sottoscrizione"]},
+  "importo": 2400.0,
+  "rinnovo_automatico": true
+}

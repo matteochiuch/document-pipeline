@@ -2,6 +2,7 @@
 
 from document_pipeline.config import OTHER, Config
 from document_pipeline.models import ClassificationResult, Confidence
+from document_pipeline.reader import Document
 
 
 class RulesClassifier:
@@ -19,12 +20,14 @@ class RulesClassifier:
             if category.parole_chiave
         }
 
-    def __call__(self, text: str) -> ClassificationResult:
+    def __call__(self, document: str | Document) -> ClassificationResult:
         """Classifica un documento in base alle parole chiave che contiene.
 
         La confidenza dipende da quante parole chiave sono state trovate
-        e da quanto la categoria migliore stacca la seconda.
+        e da quanto la categoria migliore stacca la seconda. Le scansioni
+        non hanno testo: per le regole finiscono sempre in "altro".
         """
+        text = document if isinstance(document, str) else document.text
         text = text.lower()
 
         found = {

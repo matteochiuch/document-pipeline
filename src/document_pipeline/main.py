@@ -9,6 +9,7 @@ from document_pipeline.config import ConfigError, load_config
 from document_pipeline.corrections import apply_corrections
 from document_pipeline.logging_config import setup_logging
 from document_pipeline.pipeline import process_inbox
+from document_pipeline.reader import DEFAULT_MAX_PAGES
 from document_pipeline.registry import Registry
 from document_pipeline.summary import SUMMARY_NAME, write_summary
 
@@ -35,6 +36,10 @@ def main() -> None:
     parser.add_argument(
         "--ai", action="store_true",
         help="classifica con il modello AI invece che con le regole",
+    )
+    parser.add_argument(
+        "--max-pages", type=int, default=DEFAULT_MAX_PAGES,
+        help=f"pagine di una scansione inviate al massimo al modello (default: {DEFAULT_MAX_PAGES})",
     )
     args = parser.parse_args()
 
@@ -69,7 +74,9 @@ def main() -> None:
     # Prima di tutto le correzioni dell'utente (Excel e documenti spostati),
     # altrimenti il nuovo Excel le cancellerebbe.
     corrections = apply_corrections(archive, registry, config, data_dir / "correzioni.jsonl")
-    summary = process_inbox(inbox, archive, registry, classifier, cross_checker)
+    summary = process_inbox(
+        inbox, archive, registry, classifier, cross_checker, args.max_pages
+    )
     write_summary(registry, config, archive / SUMMARY_NAME)
 
     logger.info(
