@@ -13,6 +13,7 @@ from pathlib import Path
 
 from document_pipeline.classifier import RulesClassifier
 from document_pipeline.config import ConfigError, load_config
+from document_pipeline.costs import format_cost, usage_cost
 from document_pipeline.extraction_check import (
     INVENTED, MISSED, WRONG, FieldError, check_document, load_expected,
 )
@@ -172,8 +173,8 @@ def print_extraction(report: EvaluationReport) -> None:
             print(f"  - {error}")
 
 
-def print_usage(usage) -> None:
-    """Stampa i token usati, in totale e per documento."""
+def print_usage(usage, model: str) -> None:
+    """Stampa i token usati, in totale e per documento, e il costo."""
     per_call = max(usage.calls, 1)
     print(f"Token usati ({usage.calls} chiamate)      totale   per documento")
     for label, value in [
@@ -183,6 +184,12 @@ def print_usage(usage) -> None:
         ("in uscita", usage.output),
     ]:
         print(f"  {label:<26} {value:>8} {value / per_call:>12.0f}")
+    cost = usage_cost(usage, model)
+    if cost is None:
+        print(f"  {format_cost(cost, model)}")
+    else:
+        print(f"  {'costo stimato':<26} {'$' + format(cost, '.4f'):>8} "
+              f"{'$' + format(cost / per_call, '.5f'):>12}")
 
 
 def main() -> None:
@@ -232,7 +239,7 @@ def main() -> None:
     print(f"Classificatore: AI ({classifier.model})")
     print_report(evaluate(Path(args.dataset), classifier, config.names, args.max_pages))
     print()
-    print_usage(classifier.usage)
+    print_usage(classifier.usage, classifier.model)
 
 
 if __name__ == "__main__":

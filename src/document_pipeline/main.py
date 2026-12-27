@@ -2,11 +2,13 @@
 
 import argparse
 import logging
+import os
 from pathlib import Path
 
 from document_pipeline.classifier import RulesClassifier
 from document_pipeline.config import ConfigError, load_config
 from document_pipeline.corrections import apply_corrections
+from document_pipeline.costs import estimate_folder, format_cost, print_estimate, usage_cost
 from document_pipeline.logging_config import setup_logging
 from document_pipeline.pipeline import process_inbox
 from document_pipeline.reader import DEFAULT_MAX_PAGES
@@ -16,7 +18,7 @@ from document_pipeline.summary import SUMMARY_NAME, write_summary
 logger = logging.getLogger(__name__)
 
 
-def main() -> None:
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="document-pipeline",
         description="Classifica e archivia i documenti della cartella inbox.",
@@ -38,45 +40,80 @@ def main() -> None:
         help="classifica con il modello AI invece che con le regole",
     )
     parser.add_argument(
+        "--batch", action="store_true",
+        help="usa il modello AI a lotti: metà prezzo, risultati entro 24 ore",
+    )
+    parser.add_argument(
+        "--attendi", action="store_true",
+        help="con --batch, aspetta che il lotto finisca invece di fermarsi",
+    )
+    parser.add_argument(
+        "--stima", action="store_true",
+        help="stima i costi dei documenti nella inbox, senza elaborarli né usare token",
+    )
+    parser.add_argument(
         "--max-pages", type=int, default=DEFAULT_MAX_PAGES,
         help=f"pagine di una scansione inviate al massimo al modello (default: {DEFAULT_MAX_PAGES})",
     )
     args = parser.parse_args()
+    if args.attendi and not args.batch:
+        parser.error("--attendi si usa solo insieme a --batch")
+    return args
 
+
+def main() -> None:
+    args = parse_args()
     data_dir = Path(args.data_dir)
-    setup_logging(data_dir / "logs" / "pipeline.log", verbose=args.verbose)
+    inbox = data_dir / "inbox"
+    inbox.mkdir(parents=True, exist_ok=True)
 
     try:
         config = load_config(args.config)
     except ConfigError as error:
         raise SystemExit(str(error))
+
+    if args.stima:
+        # Solo conti in Python: niente API, niente file spostati.
+        from document_pipeline.ai_classifier import DEFAULT_MODEL
+
+        model = os.environ.get("DOCUMENT_PIPELINE_MODEL", DEFAULT_MODEL)
+        print_estimate(estimate_folder(inbox, config, args.max_pages), model)
+        return
+
+    setup_logging(data_dir / "logs" / "pipeline.log", verbose=args.verbose)
     logger.info("Categorie: %s", ", ".join(config.names))
     rules = RulesClassifier(config)
-
-    inbox = data_dir / "inbox"
-    inbox.mkdir(parents=True, exist_ok=True)
-
-    if args.ai:
-        # L'import è qui dentro perché serve solo con --ai.
-        from document_pipeline.ai_classifier import AIClassifier, load_api_key
-
-        load_api_key()
-        classifier = AIClassifier(config)
-        cross_checker = rules
-        logger.info("Classificatore: AI (%s)", classifier.model)
-    else:
-        classifier = rules
-        cross_checker = None
-        logger.info("Classificatore: regole")
-
     archive = data_dir / "archive"
     registry = Registry(data_dir / "registro.json")
     # Prima di tutto le correzioni dell'utente (Excel e documenti spostati),
     # altrimenti il nuovo Excel le cancellerebbe.
     corrections = apply_corrections(archive, registry, config, data_dir / "correzioni.jsonl")
-    summary = process_inbox(
-        inbox, archive, registry, classifier, cross_checker, args.max_pages
-    )
+
+    classifier = None
+    if args.ai or args.batch:
+        # L'import è qui dentro perché serve solo con il modello AI.
+        from document_pipeline.ai_classifier import AIClassifier, load_api_key
+
+        load_api_key()
+        classifier = AIClassifier(config, long_cache=args.batch)
+        logger.info(
+            "Classificatore: AI (%s)%s", classifier.model, ", a lotti" if args.batch else "",
+        )
+    else:
+        logger.info("Classificatore: regole")
+
+    if args.batch:
+        from document_pipeline.batch import run_batch
+
+        summary = run_batch(
+            data_dir, inbox, archive, registry, classifier, rules,
+            args.max_pages, wait=args.attendi,
+        )
+    else:
+        summary = process_inbox(
+            inbox, archive, registry, classifier or rules,
+            rules if classifier else None, args.max_pages,
+        )
     write_summary(registry, config, archive / SUMMARY_NAME)
 
     logger.info(
@@ -85,12 +122,16 @@ def main() -> None:
         summary["elaborati"], summary["da_completare"], summary["da_controllare"],
         summary["duplicati"], summary["errori"], corrections,
     )
-    if args.ai:
+    if args.batch and summary["in_attesa"]:
+        logger.info("%d documenti nella inbox aspettano il lotto.", summary["in_attesa"])
+    if classifier is not None and classifier.usage.calls:
         usage = classifier.usage
+        cost = usage_cost(usage, classifier.model, batch=args.batch)
         logger.info(
             "Token: %d in ingresso, %d scritti in cache, %d letti dalla cache, "
-            "%d in uscita (%d chiamate).",
+            "%d in uscita (%d documenti). Costo: %s.",
             usage.input, usage.cache_write, usage.cache_read, usage.output, usage.calls,
+            format_cost(cost, classifier.model),
         )
 
 

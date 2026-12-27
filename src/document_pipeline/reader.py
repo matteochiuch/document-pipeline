@@ -59,7 +59,7 @@ class Document:
     text è il testo del documento (vuoto per scansioni e immagini); data e
     media_type contengono il file da passare al modello quando il testo
     non c'è. page_numbers sono le pagine passate al modello (contate da 1),
-    total_pages quelle del file.
+    total_pages quelle del file. digest è l'impronta del file.
     """
 
     kind: Kind
@@ -68,6 +68,7 @@ class Document:
     media_type: str = ""
     page_numbers: list[int] = field(default_factory=lambda: [1])
     total_pages: int = 1
+    digest: str = ""  # l'impronta del file, la aggiunge la pipeline
 
     @property
     def has_text(self) -> bool:
