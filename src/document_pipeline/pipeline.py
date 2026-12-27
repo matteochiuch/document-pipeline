@@ -20,8 +20,9 @@ DUPLICATES_FOLDER = "duplicati"
 ERRORS_FOLDER = "errori"
 
 # Un classificatore è una qualunque funzione che riceve un documento
-# e restituisce un ClassificationResult.
-Classifier = Callable[[Document], ClassificationResult]
+# e restituisce un ClassificationResult. Può restituire None se il
+# risultato non è ancora pronto (con i lotti): il documento resta nella inbox.
+Classifier = Callable[[Document], ClassificationResult | None]
 
 
 def file_hash(path: Path) -> str:
@@ -111,11 +112,13 @@ def process_inbox(
     a cui mancano dati obbligatori vengono contati come "da completare".
     Se è indicato un cross_checker, il suo parere viene confrontato con
     quello del classificatore e un eventuale disaccordo finisce nel log.
+    Se il classificatore non ha ancora il risultato (con i lotti), il
+    documento resta nella inbox e viene contato come "in attesa".
     Restituisce un riepilogo dei conteggi.
     """
     summary = {
         "elaborati": 0, "da_controllare": 0, "da_completare": 0,
-        "duplicati": 0, "errori": 0,
+        "duplicati": 0, "errori": 0, "in_attesa": 0,
     }
     files = sorted(path for path in inbox.iterdir() if path.is_file())
     logger.info("Trovati %d documenti in %s", len(files), inbox)
@@ -140,6 +143,7 @@ def process_inbox(
             move_to(path, archive / ERRORS_FOLDER)
             summary["errori"] += 1
             continue
+        document.digest = digest
         if document.kind in ("scansione", "immagine"):
             logger.info(
                 "%s: %s senza testo, la può leggere solo il modello AI",
@@ -147,6 +151,10 @@ def process_inbox(
             )
 
         result = classifier(document)
+        if result is None:
+            # Risultato non ancora pronto: il documento resta nella inbox.
+            summary["in_attesa"] += 1
+            continue
         logger.debug(
             "%s: categoria=%s confidenza=%s (%s)",
             path.name, result.category, result.confidence.value, result.reason,

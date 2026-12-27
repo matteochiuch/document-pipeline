@@ -31,7 +31,7 @@ def test_documenti_archiviati_per_categoria(tmp_path, rules):
 
     assert summary == {
         "elaborati": 1, "da_controllare": 1, "da_completare": 0,
-        "duplicati": 0, "errori": 0,
+        "duplicati": 0, "errori": 0, "in_attesa": 0,
     }
     assert (archive / "fatture" / "fattura.txt").exists()
     assert (archive / "da_controllare" / "appunti.txt").exists()

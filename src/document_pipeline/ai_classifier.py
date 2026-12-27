@@ -186,10 +186,15 @@ class AIClassifier:
     Si usa come una funzione: AIClassifier(config)(documento) restituisce un
     ClassificationResult, quindi si può passare alla pipeline al posto
     delle regole. Il documento può essere un Document (testo, PDF o
-    immagine) oppure semplicemente un testo.
+    immagine) oppure semplicemente un testo. Per i lotti si usano le due
+    metà separatamente: request() prepara la richiesta, read_response()
+    legge la risposta.
     """
 
-    def __init__(self, config: Config, client=None, model: str | None = None) -> None:
+    def __init__(
+        self, config: Config, client=None, model: str | None = None,
+        long_cache: bool = False,
+    ) -> None:
         # Se non riceve un client lo crea: la chiave viene letta dalla
         # variabile d'ambiente ANTHROPIC_API_KEY. Nei test si passa un client finto.
         self.client = client or anthropic.Anthropic()
@@ -209,26 +214,48 @@ class AIClassifier:
         # sono uguali per ogni documento, quindi vengono memorizzati dall'API
         # e dalla seconda chiamata costano molto meno. Il documento, che
         # cambia ogni volta, viene dopo il segnalibro e non è memorizzato.
-        self.system = [{
-            "type": "text",
-            "text": SYSTEM_PROMPT,
-            "cache_control": {"type": "ephemeral"},
-        }]
+        # Con i lotti la cache dura un'ora invece di 5 minuti: le richieste
+        # di un lotto possono essere elaborate a distanza di tempo.
+        cache_control = {"type": "ephemeral", "ttl": "1h"} if long_cache else {"type": "ephemeral"}
+        self.system = [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": cache_control}]
         # Contatori dei token usati, per misurare il costo.
         self.usage = TokenUsage()
 
+    def request(self, document: str | Document) -> dict:
+        """I parametri della richiesta all'API per un documento."""
+        return {
+            "model": self.model,
+            "max_tokens": 2000,
+            "system": self.system,
+            "tools": self.tools,
+            "tool_choice": {"type": "any"},  # obbligatorio usare uno strumento
+            "messages": [{"role": "user", "content": message_content(document)}],
+        }
+
     def __call__(self, document: str | Document) -> ClassificationResult:
         try:
-            response = self.client.messages.create(
-                model=self.model,
-                max_tokens=2000,
-                system=self.system,
-                tools=self.tools,
-                tool_choice={"type": "any"},  # obbligatorio usare uno strumento
-                messages=[{"role": "user", "content": message_content(document)}],
-            )
-            self.usage.add(getattr(response, "usage", None))
+            response = self.client.messages.create(**self.request(document))
+        except anthropic.APIError as error:
+            return self.failure(error)
+        return self.read_response(response)
 
+    def failure(self, error: Exception) -> ClassificationResult:
+        """Il risultato quando qualcosa va storto: il documento va in revisione."""
+        logger.error("Classificazione AI non riuscita: %s", error)
+        logger.debug("Dettagli dell'errore", exc_info=True)
+        return ClassificationResult(
+            category=OTHER,
+            confidence=Confidence.BASSA,
+            reason=f"errore del classificatore AI: {type(error).__name__}",
+        )
+
+    def read_response(self, response) -> ClassificationResult:
+        """Trasforma la risposta del modello in un ClassificationResult.
+
+        Si usa sia per le risposte immediate sia per quelle dei lotti.
+        """
+        self.usage.add(getattr(response, "usage", None))
+        try:
             tool_use = next(b for b in response.content if b.type == "tool_use")
             if tool_use.name not in self.data_models:
                 raise ValueError(f"categoria sconosciuta: {tool_use.name}")
@@ -239,15 +266,9 @@ class AIClassifier:
                 confidence=answer.pop("confidence", None),
                 reason=answer.pop("reason", None),
             )
-        except (anthropic.APIError, StopIteration, ValidationError, ValueError) as error:
+        except (StopIteration, ValidationError, ValueError) as error:
             # Se qualcosa va storto il documento non si perde: va in revisione.
-            logger.error("Classificazione AI non riuscita: %s", error)
-            logger.debug("Dettagli dell'errore", exc_info=True)
-            return ClassificationResult(
-                category=OTHER,
-                confidence=Confidence.BASSA,
-                reason=f"errore del classificatore AI: {type(error).__name__}",
-            )
+            return self.failure(error)
 
         # La categoria è valida: ora controlliamo i dati estratti.
         try:
