@@ -59,6 +59,11 @@ python -m document_pipeline.main --ai
 ### Opzioni
 
 - `--ai`: classifica ed estrae i dati con il modello AI (senza, usa le regole).
+- `--batch`: usa il modello AI a lotti, a metà prezzo, con i risultati entro 24 ore
+  (vedi [Grandi volumi](#grandi-volumi)).
+- `--attendi`: con `--batch`, aspetta che il lotto finisca invece di fermarsi.
+- `--stima`: stima il costo dei documenti nella inbox, senza elaborarli e senza
+  usare token.
 - `--config FILE`: usa un altro file delle categorie (default: `categorie.yaml`).
 - `--data-dir CARTELLA`: usa un'altra cartella dei dati (default: `data`).
 - `--max-pages N`: manda al modello al massimo N pagine di una scansione (default: 5).
@@ -232,6 +237,57 @@ Scansioni e foto costano di più, perché il modello legge l'immagine: circa
 2.000 token in ingresso per pagina, cioè circa 0,05 centesimi di dollaro per
 una scansione di una pagina e circa 0,13 centesimi per una di cinque.
 
+### Grandi volumi
+
+**Stimare prima di spendere.** `--stima` conta i documenti nella inbox (testi,
+scansioni e loro pagine) e stima il costo, sia con l'elaborazione normale sia a
+lotti. Non chiama l'API e non sposta nessun file. Sui 44 documenti del set di
+sviluppo stima 0,0145 dollari; l'esecuzione vera è costata 0,0135.
+
+```bash
+python -m document_pipeline.main --stima
+```
+
+**Lotti a metà prezzo.** Con `--batch` i documenti vengono inviati alla
+[Message Batches API](https://platform.claude.com/docs/en/build-with-claude/batch-processing),
+dove ogni token costa la metà. I risultati arrivano di solito entro un'ora, al
+massimo entro 24.
+
+```bash
+python -m document_pipeline.main --batch            # invia i documenti nuovi, poi si ferma
+python -m document_pipeline.main --batch            # più tardi: raccoglie i risultati
+python -m document_pipeline.main --batch --attendi  # invia e aspetta, controllando ogni minuto
+```
+
+- Mentre un lotto è in corso, i suoi documenti restano nella inbox, e il numero
+  del lotto è salvato in `data/lotto_in_corso.json`. Ogni esecuzione con
+  `--batch` raccoglie il lotto se è finito, poi invia i documenti nuovi.
+- I documenti vengono archiviati esattamente come con l'elaborazione normale
+  (cartelle, controlli, Excel). Due copie dello stesso file partono una volta sola.
+- Nessun documento si perde: uno che arriva durante un lotto aspetta il
+  successivo; un errore temporaneo o un lotto scaduto rimettono il documento in
+  coda; una richiesta rifiutata dall'API manda il documento in revisione, perché
+  riprovare non servirebbe.
+- A lotti la cache dura un'ora invece di cinque minuti, e scriverla costa un po'
+  di più: con pochi documenti il risparmio è minore (35% in una prova con tre
+  documenti), con migliaia si avvicina al 50%.
+
+**Tante categorie.** Ogni categoria aggiunge uno "strumento" alle istruzioni,
+quindi più token in cache. Visto che i token in cache costano un decimo, il costo
+cresce lentamente (stima fatta con `--stima`, documenti di testo di circa 800
+caratteri):
+
+| Categorie      | 1.000 documenti, normale | a lotti |
+|----------------|--------------------------|---------|
+| 14 (default)   | 0,30 $                   | 0,15 $  |
+| 27             | 0,38 $                   | 0,19 $  |
+| 53             | 0,52 $                   | 0,26 $  |
+| 105            | 0,82 $                   | 0,41 $  |
+
+Oltre le 150 categorie circa le istruzioni superano i 100.000 token, la soglia
+oltre la quale il listino fa pagare di più ogni token: a quel punto converrebbe
+classificare in due passaggi (prima il gruppo di categorie, poi la categoria).
+
 ### Privacy
 
 Con `--ai` il testo dei documenti viene inviato all'API di Anthropic. Il
@@ -329,6 +385,10 @@ pensato per uno solo. I controlli di coerenza non hanno mandato in revisione
 nessun documento con dati giusti.
 
 ## Limiti noti
+
+- I risultati dei lotti possono arrivare fino a 24 ore dopo, e i prezzi usati per
+  costi e stime sono scritti in `costs.py` (solo `claude-haiku-5-5`): vanno
+  aggiornati quando cambia il listino. La stima è approssimativa.
 
 - I set di prova sono piccoli e sintetici: i risultati vanno confermati su
   documenti reali.

@@ -58,6 +58,11 @@ python -m document_pipeline.main --ai
 ### Options
 
 - `--ai`: classify and extract data with the AI model (without it, keyword rules are used).
+- `--batch`: use the AI model in batches, at half price, with results within 24 hours
+  (see [Large volumes](#large-volumes)).
+- `--attendi`: with `--batch`, wait for the batch to finish instead of stopping.
+- `--stima`: estimate the cost of the documents in the inbox, without processing them
+  and without using any tokens.
 - `--config FILE`: use another categories file (default: `categorie.yaml`).
 - `--data-dir FOLDER`: use another data folder (default: `data`).
 - `--max-pages N`: send at most N pages of a scan to the model (default: 5).
@@ -221,6 +226,56 @@ Scans and photos cost more, because the model reads the image: about 2,000
 input tokens per page, that is about $0.0005 for a one-page scan and about
 $0.0013 for a five-page one.
 
+### Large volumes
+
+**Estimate before spending.** `--stima` counts the documents in the inbox (texts,
+scans and their pages) and estimates the cost, both with normal processing and in
+batches. It calls no API and moves no file. On the 44 documents of the development
+set it estimates $0.0145; the real run cost $0.0135.
+
+```bash
+python -m document_pipeline.main --stima
+```
+
+**Batches at half price.** With `--batch`, the documents are sent to the
+[Message Batches API](https://platform.claude.com/docs/en/build-with-claude/batch-processing),
+where every token costs half. Results usually arrive within an hour, at most
+within 24.
+
+```bash
+python -m document_pipeline.main --batch            # sends the new documents, then stops
+python -m document_pipeline.main --batch            # later: collects the results
+python -m document_pipeline.main --batch --attendi  # sends and waits, checking every minute
+```
+
+- While a batch is in progress, its documents stay in the inbox, and the batch
+  number is saved in `data/lotto_in_corso.json`. Each run with `--batch`
+  collects the batch if it has finished, then sends the new documents.
+- Documents are archived exactly as with normal processing (folders, checks,
+  Excel). Two copies of the same file are sent only once.
+- No document is lost: one that arrives during a batch waits for the next one;
+  a temporary error or an expired batch puts the document back in the queue; a
+  request the API rejects sends the document to review, since retrying would
+  not help.
+- In batches the cache lasts one hour instead of five minutes, and writing it
+  costs a little more: with a few documents the saving is smaller (35% on a
+  three-document test), with thousands it is close to 50%.
+
+**Many categories.** Each category adds a "tool" to the instructions, so more
+tokens in cache. Since cached tokens cost a tenth, the cost grows slowly
+(estimated with `--stima`, text documents of about 800 characters):
+
+| Categories   | 1,000 documents, normal | in batches |
+|--------------|-------------------------|------------|
+| 14 (default) | $0.30                   | $0.15      |
+| 27           | $0.38                   | $0.19      |
+| 53           | $0.52                   | $0.26      |
+| 105          | $0.82                   | $0.41      |
+
+Beyond about 150 categories the instructions exceed 100,000 tokens, where the
+price list charges more per token: at that point it would be better to classify
+in two steps (first the group of categories, then the category).
+
 ### Privacy
 
 With `--ai`, the text of the documents is sent to the Anthropic API. The Excel
@@ -316,6 +371,10 @@ three merchants, where the model wrote two of them in a field meant for one.
 The consistency checks sent no document with correct data to review.
 
 ## Known limitations
+
+- Batch results can take up to 24 hours, and the prices used for costs and
+  estimates are written in `costs.py` (only `claude-haiku-5-5`): they must be
+  updated when the price list changes. The estimate is approximate.
 
 - The test sets are small and synthetic: results must be confirmed on real
   documents.
