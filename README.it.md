@@ -5,8 +5,9 @@
 
 [English](README.md) | **Italiano**
 
-Pipeline in Python che classifica i documenti di una cartella, ne estrae i
-dati e li archivia, con un riepilogo in Excel. Le categorie, i dati da
+Pipeline in Python che classifica i documenti di una cartella (file di
+testo, PDF, scansioni e foto), ne estrae i dati e li archivia, con un
+riepilogo in Excel. Le categorie, i dati da
 estrarre e i controlli di coerenza si personalizzano in un file di
 configurazione.
 
@@ -16,7 +17,8 @@ Progetto di studio: tutti i documenti di esempio sono sintetici.
 
 1. Rilegge le correzioni fatte dall'ultima esecuzione: valori modificati
    nell'Excel, categorie scelte durante la revisione, documenti spostati a mano.
-2. Legge i file `.txt` della cartella `data/inbox`.
+2. Legge i documenti della cartella `data/inbox`: file di testo, PDF,
+   scansioni e foto (`.txt`, `.pdf`, `.jpg`, `.png`).
 3. Riconosce i duplicati dal contenuto (impronta SHA-256), anche se hanno nomi diversi.
 4. Classifica ogni documento in una delle categorie configurate ed estrae i
    suoi dati: con un modello AI di Anthropic (`--ai`) oppure, in modo molto
@@ -30,7 +32,8 @@ Progetto di studio: tutti i documenti di esempio sono sintetici.
    quelli a cui mancano troppi dati obbligatori e quelli che non superano un
    controllo di coerenza.
 8. Segna come "da completare" i documenti a cui manca qualche dato obbligatorio.
-9. Manda in `errori` i file che non riesce a leggere, senza fermarsi.
+9. Manda in `errori` i file che non riesce a leggere e i formati non
+   supportati, spiegando il perché, senza fermarsi.
 10. Aggiorna il riepilogo `data/archive/riepilogo.xlsx`.
 
 ## Installazione
@@ -58,9 +61,29 @@ python -m document_pipeline.main --ai
 - `--ai`: classifica ed estrae i dati con il modello AI (senza, usa le regole).
 - `--config FILE`: usa un altro file delle categorie (default: `categorie.yaml`).
 - `--data-dir CARTELLA`: usa un'altra cartella dei dati (default: `data`).
+- `--max-pages N`: manda al modello al massimo N pagine di una scansione (default: 5).
 - `-v`, `--verbose`: mostra a schermo anche i messaggi di dettaglio.
 
 Ogni esecuzione aggiunge i suoi messaggi a `data/logs/pipeline.log`.
+
+## Documenti supportati
+
+- **File di testo** (`.txt`, UTF-8).
+- **PDF con testo**, generati da un programma: il testo viene estratto in
+  Python, senza costi. Nei PDF lunghi le pagine vuote (una copertina senza
+  testo, le pagine bianche) vengono saltate, e il testo viene raccolto fino a
+  20.000 caratteri, circa 5.000 token.
+- **Scansioni e foto**: PDF scansionati, file `.jpg` e `.png`. Non contengono
+  testo, quindi vengono mandati al modello, che li legge. Le pagine bianche
+  vengono saltate (il programma misura l'inchiostro di ogni pagina) e si
+  mandano al massimo 5 pagine scritte, perché ogni pagina costa circa 2.000
+  token.
+
+Quando il modello vede solo alcune pagine di un documento lungo, glielo si
+dice (per esempio "documento di 127 pagine: ti mostro le pagine 1, 4-6"). I
+file che non si possono leggere (PDF protetti da password o rovinati,
+immagini oltre i 5 MB, altri formati come Word) vanno in `errori`, con il
+motivo nel log.
 
 ## Cosa produce
 
@@ -78,6 +101,8 @@ data/archive/
 - **Un file JSON accanto a ogni documento**, con categoria, confidenza,
   motivazione, dati estratti, campi calcolati, campi mancanti e controlli
   non superati.
+![Il foglio delle fatture nel riepilogo Excel](docs/riepilogo-excel.png)
+
 - **Un Excel di riepilogo** con un foglio per categoria (sempre presente,
   anche se vuoto) e uno per i documenti da controllare. Ogni foglio ha una
   colonna per campo, un link che apre il documento, la colonna "Da completare",
@@ -203,6 +228,10 @@ documento usa circa 8.000 token letti dalla cache, 300–400 in ingresso e
 30 centesimi ogni 1.000 documenti. Le correzioni e i controlli di coerenza
 non costano nulla.
 
+Scansioni e foto costano di più, perché il modello legge l'immagine: circa
+2.000 token in ingresso per pagina, cioè circa 0,05 centesimi di dollaro per
+una scansione di una pagina e circa 0,13 centesimi per una di cinque.
+
 ### Privacy
 
 Con `--ai` il testo dei documenti viene inviato all'API di Anthropic. Il
@@ -218,7 +247,7 @@ pytest -v
 ```
 
 I test non chiamano l'API: il classificatore AI viene provato con un client
-finto. Girano anche in automatico su GitHub Actions, con Python 3.10, 3.12 e
+finto, e i PDF e le immagini che servono vengono creati al momento. Girano anche in automatico su GitHub Actions, con Python 3.10, 3.12 e
 3.14, a ogni push su `main` e a ogni pull request.
 
 ## Valutazione
@@ -227,15 +256,24 @@ Ci sono due set di prova di documenti sintetici, in una sottocartella per
 categoria. Accanto ai documenti, i file `.atteso.json` contengono i valori
 attesi dei dati; più risposte accettabili si scrivono come `{"oppure": [...]}`.
 
-- **`evaluation/`, set di sviluppo** (37 documenti): comprende casi di confine
+- **`evaluation/`, set di sviluppo** (44 documenti): comprende casi di confine
   tra categorie simili (una ricevuta di taxi, un'offerta con lo spazio per la
   firma, una conferma d'ordine...). Le descrizioni delle categorie sono state
   migliorate guardando i suoi errori.
-- **`evaluation_finale/`, set mai visto** (17 documenti): scritto in uno stile
+- **`evaluation_finale/`, set mai visto** (22 documenti): scritto in uno stile
   diverso (una fattura impaginata male, un preventivo dentro una mail, errori
   di OCR, documenti in inglese...). Non si usa mai per migliorare la
   configurazione: si misura solo all'inizio e alla fine di una tappa, per
   vedere come si comporta il programma con documenti che non ha mai visto.
+
+Entrambi i set comprendono versioni in PDF, scansionate e fotografate di
+alcuni documenti, e due documenti lunghi (un PDF di 30 pagine e una
+scansione di 12, con copertina, pagina bianca e indice). Li crea uno script
+a partire dalle versioni di testo:
+
+```bash
+python scripts/crea_documenti_di_prova.py
+```
 
 ```bash
 python -m document_pipeline.evaluate
@@ -256,25 +294,39 @@ Il rapporto misura:
 
 **Classificazione**
 
-| Classificatore                 | Sviluppo (37)  | Mai visto (17) | Errori silenziosi |
+| Classificatore                 | Sviluppo (44)  | Mai visto (22) | Errori silenziosi |
 |--------------------------------|----------------|----------------|-------------------|
-| Regole a parole chiave (base)  | 20 / 37 (54%)  | 9 / 17 (53%)   | 5 / 0             |
-| AI (claude-haiku-5-5)          | 37 / 37 (100%) | 17 / 17 (100%) | 0 / 0             |
+| Regole a parole chiave (base)  | 24 / 44 (55%)  | 10 / 22 (45%)  | 5 / 0             |
+| AI (claude-haiku-5-5)          | 44 / 44 (100%) | 22 / 22 (100%) | 0 / 0             |
+
+Le regole a parole chiave non sanno leggere scansioni e foto: quelle vanno
+sempre in revisione.
 
 **Estrazione dei dati (AI)**
 
 | Set di prova     | Campi | Giusti     | Inventati | Sbagliati | Mancati |
 |------------------|-------|------------|-----------|-----------|---------|
-| Sviluppo (37)    | 202   | 201 (99%)  | 1         | 0         | 0       |
-| Mai visto (17)   | 97    | 95 (98%)   | 0         | 2         | 0       |
+| Sviluppo (44)    | 250   | 250 (100%) | 0         | 0         | 0       |
+| Mai visto (22)   | 129   | 124 (96%)  | 1         | 4         | 0       |
+
+**Per formato (AI, entrambi i set)**
+
+| Formato                                   | Campi giusti |
+|-------------------------------------------|--------------|
+| PDF con testo (anche uno di 30 pagine)    | 37 / 37      |
+| Scansioni e foto (anche una di 12 pagine) | 42 / 43      |
+
+Il modello legge scansioni e foto bene quanto i testi: l'unica differenza
+sulle scansioni è una risposta giusta scritta con più parole del previsto.
 
 I risultati variano leggermente da un'esecuzione all'altra, perché il modello
-non risponde sempre esattamente allo stesso modo: sul set di sviluppo tra 201
-e 202 campi giusti, sul set mai visto tra 94 e 95. Sul set mai visto, uno dei
-due valori sbagliati è un errore vero (un indirizzo email al posto del nome
-del cliente); l'altro è una risposta giusta scritta con più parole del
-previsto (vedi i limiti). I controlli di coerenza non hanno mandato in
-revisione nessun documento con dati giusti.
+non risponde sempre esattamente allo stesso modo. Sul set mai visto, un
+valore sbagliato è un errore vero (un indirizzo email al posto del nome del
+cliente) e tre sono risposte giuste formulate in modo diverso da quelle
+attese (vedi i limiti). Il dato inventato è un caso di confine: una nota
+spese con tre esercenti, in cui il modello ne ha scritti due in un campo
+pensato per uno solo. I controlli di coerenza non hanno mandato in revisione
+nessun documento con dati giusti.
 
 ## Limiti noti
 
@@ -283,11 +335,20 @@ revisione nessun documento con dati giusti.
 - La valutazione confronta le parole in modo esatto: un valore giusto scritto
   in modo diverso (per esempio una descrizione più lunga della durata di un
   contratto) viene contato come sbagliato, se non è tra le risposte accettabili.
+- Dei documenti lunghi vengono lette solo le prime pagine utili: un dato che
+  compare solo più avanti (per esempio un importo a pagina 80) non viene
+  estratto.
+- Le pagine bianche delle scansioni si riconoscono dalla quantità di
+  inchiostro: una pagina con pochissime parole potrebbe essere saltata (la
+  soglia è volutamente bassa).
+- Le immagini oltre i 5 MB (un limite dell'API) non vengono elaborate, e i
+  formati come Word (`.docx`) non sono ancora supportati.
+- Quando un campo prevede un solo valore (un esercente) e il documento ne ha
+  diversi, il modello può elencarli tutti.
 - Nei documenti senza data che citano altri documenti (per esempio una nota di
   credito che cita la fattura originale), il modello a volte prende la data
   del documento citato.
 - I controlli di coerenza coprono solo le somme e l'ordine delle date.
-- Vengono letti solo file di testo (`.txt`); PDF e scansioni non ancora.
 - Gli importi sono numeri decimali (`float`), non `Decimal`: vanno bene per
   analisi e riepiloghi, non per calcoli contabili esatti.
 
