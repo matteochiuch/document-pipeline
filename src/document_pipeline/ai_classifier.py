@@ -1,5 +1,6 @@
 """Classificazione ed estrazione dei dati tramite un modello AI (API di Anthropic)."""
 
+import base64
 import logging
 import os
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from pydantic import ValidationError
 
 from document_pipeline.config import OTHER, Config, run_checks
 from document_pipeline.models import ClassificationResult, Confidence
+from document_pipeline.reader import MAX_TEXT_CHARS, Document, page_ranges
 
 logger = logging.getLogger(__name__)
 
@@ -17,9 +19,12 @@ DEFAULT_MODEL = "claude-haiku-5-5"
 
 # Oltre questa lunghezza il testo viene tagliato: per capire il tipo di
 # documento bastano le prime pagine, e si risparmia.
-MAX_CHARS = 20_000
+MAX_CHARS = MAX_TEXT_CHARS
 
 SYSTEM_PROMPT = """Sei un assistente che classifica documenti aziendali e ne estrae i dati.
+Il documento può essere un testo, un PDF o un'immagine (una scansione o una
+foto): in questi ultimi casi leggilo tu, facendo attenzione ai caratteri
+poco chiari.
 Per ogni categoria hai a disposizione uno strumento: usa lo strumento della
 categoria a cui appartiene il documento. Le descrizioni degli strumenti
 spiegano che tipo di documenti contiene ogni categoria.
@@ -118,6 +123,49 @@ class TokenUsage:
         self.output += usage.output_tokens
 
 
+# La richiesta che accompagna un documento passato come PDF o immagine.
+ATTACHMENT_REQUEST = "Classifica il documento allegato ed estraine i dati."
+
+
+def pages_note(document: Document) -> str:
+    """Una riga che dice al modello quali pagine sta guardando, se non sono tutte."""
+    if not document.partial:
+        return ""
+    return (
+        f"Documento di {document.total_pages} pagine: ti mostro solo le pagine "
+        f"{page_ranges(document.page_numbers)}."
+    )
+
+
+def message_content(document: str | Document) -> str | list[dict]:
+    """Il contenuto del messaggio per il modello.
+
+    Un documento con testo viene passato come testo (tagliato a MAX_CHARS).
+    Una scansione o un'immagine viene allegata così com'è, in base64: è il
+    modello a leggerla. Costa di più, circa 1.500 token per pagina. Se il
+    modello vede solo alcune pagine di un documento lungo, glielo diciamo.
+    """
+    if isinstance(document, str):
+        return document[:MAX_CHARS]
+    note = pages_note(document)
+    if document.has_text:
+        text = document.text[:MAX_CHARS]
+        return f"{note}\n\n{text}" if note else text
+    block_type = "document" if document.media_type == "application/pdf" else "image"
+    request = f"{note} {ATTACHMENT_REQUEST}" if note else ATTACHMENT_REQUEST
+    return [
+        {
+            "type": block_type,
+            "source": {
+                "type": "base64",
+                "media_type": document.media_type,
+                "data": base64.standard_b64encode(document.data).decode("ascii"),
+            },
+        },
+        {"type": "text", "text": request},
+    ]
+
+
 def load_api_key() -> None:
     """Legge il file .env e controlla che la chiave API sia presente.
 
@@ -135,9 +183,10 @@ class AIClassifier:
     """Classificatore che chiede la risposta a un modello di Anthropic.
 
     Con una sola chiamata classifica il documento ed estrae i suoi dati.
-    Si usa come una funzione: AIClassifier(config)(testo) restituisce un
+    Si usa come una funzione: AIClassifier(config)(documento) restituisce un
     ClassificationResult, quindi si può passare alla pipeline al posto
-    delle regole.
+    delle regole. Il documento può essere un Document (testo, PDF o
+    immagine) oppure semplicemente un testo.
     """
 
     def __init__(self, config: Config, client=None, model: str | None = None) -> None:
@@ -168,7 +217,7 @@ class AIClassifier:
         # Contatori dei token usati, per misurare il costo.
         self.usage = TokenUsage()
 
-    def __call__(self, text: str) -> ClassificationResult:
+    def __call__(self, document: str | Document) -> ClassificationResult:
         try:
             response = self.client.messages.create(
                 model=self.model,
@@ -176,7 +225,7 @@ class AIClassifier:
                 system=self.system,
                 tools=self.tools,
                 tool_choice={"type": "any"},  # obbligatorio usare uno strumento
-                messages=[{"role": "user", "content": text[:MAX_CHARS]}],
+                messages=[{"role": "user", "content": message_content(document)}],
             )
             self.usage.add(getattr(response, "usage", None))
 

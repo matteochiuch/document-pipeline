@@ -1,0 +1,6 @@
+{
+  "intestatario": "Andrea Bianchi",
+  "ente": {"oppure": ["Studio Dr. Paolo Neri", "Medicina del lavoro - Studio Dr. Paolo Neri", "Dr. Paolo Neri"]},
+  "data_rilascio": "2026-11-05",
+  "data_scadenza": {"oppure": ["2027-11-05", null]}
+}

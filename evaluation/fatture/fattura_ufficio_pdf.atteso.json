@@ -1,0 +1,11 @@
+{
+  "numero": "45/2026",
+  "data": "2026-11-03",
+  "fornitore": "Ufficio Facile S.r.l.",
+  "partita_iva_fornitore": "01234567890",
+  "cliente": null,
+  "imponibile": 300.0,
+  "iva": 66.0,
+  "totale": 366.0,
+  "valuta": "EUR"
+}

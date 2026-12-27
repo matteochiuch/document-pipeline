@@ -22,7 +22,10 @@ from openpyxl import load_workbook
 
 from document_pipeline.config import Config
 from document_pipeline.models import RegistryEntry
-from document_pipeline.pipeline import REVIEW_FOLDER, file_hash, free_name, write_sidecar
+from document_pipeline.pipeline import (
+    REVIEW_FOLDER, file_hash, free_name, sidecar_path, write_sidecar,
+)
+from document_pipeline.reader import is_document
 from document_pipeline.registry import Registry
 from document_pipeline.summary import (
     FIX_CATEGORY_COLUMN, ID_COLUMN, NOTE_COLUMN, SUMMARY_NAME,
@@ -137,7 +140,7 @@ def move_document(archive: Path, entry: RegistryEntry, folder: str) -> None:
     (archive / folder).mkdir(parents=True, exist_ok=True)
     target = free_name(archive / folder, entry.file)
     shutil.move(str(source), str(target))
-    sidecar = source.with_suffix(".json")
+    sidecar = sidecar_path(source)
     if sidecar.exists():
         sidecar.unlink()  # verrà riscritto accanto al documento spostato
     entry.folder, entry.file = folder, target.name
@@ -246,8 +249,11 @@ def find_moved(
     # se qualche documento manca, perché leggere ogni file richiede tempo.
     found = {}
     for folder in config.names + [REVIEW_FOLDER]:
-        for path in (archive / folder).glob("*.txt"):
-            found.setdefault(file_hash(path), path)
+        if not (archive / folder).is_dir():
+            continue
+        for path in (archive / folder).iterdir():
+            if is_document(path):
+                found.setdefault(file_hash(path), path)
 
     for digest in lost:
         entry = registry.entries[digest]
@@ -258,7 +264,7 @@ def find_moved(
                 entry.file, entry.folder,
             )
             continue
-        old_sidecar = (archive / entry.folder / entry.file).with_suffix(".json")
+        old_sidecar = sidecar_path(archive / entry.folder / entry.file)
         if old_sidecar.exists():
             old_sidecar.unlink()
         folder = path.parent.name

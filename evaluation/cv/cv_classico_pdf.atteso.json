@@ -1,0 +1,9 @@
+{
+  "nome_cognome": "Marco Neri",
+  "email": "marco.neri@example.com",
+  "telefono": null,
+  "ruolo_attuale": "addetto alle vendite",
+  "anni_esperienza": 3,
+  "competenze": {"oppure": [["gestione cassa", "Excel"], ["gestione cassa", "inglese B2", "Excel"]]},
+  "lingue": {"oppure": [["inglese B2"], null]}
+}

@@ -1,0 +1,8 @@
+{
+  "tipo_contratto": {"oppure": ["fornitura", "contratto di fornitura"]},
+  "parti": ["Esempio S.p.A.", "Carta & Penne S.r.l."],
+  "data_firma": null,
+  "durata": {"oppure": ["12 mesi", "12 mesi, rinnovabile"]},
+  "importo": null,
+  "rinnovo_automatico": {"oppure": [null, false]}
+}

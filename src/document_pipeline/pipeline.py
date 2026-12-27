@@ -8,6 +8,9 @@ from datetime import datetime
 from pathlib import Path
 
 from document_pipeline.models import ClassificationResult, RegistryEntry
+from document_pipeline.reader import (
+    DEFAULT_MAX_PAGES, SUPPORTED, Document, ReadError, read_document,
+)
 from document_pipeline.registry import Registry
 
 logger = logging.getLogger(__name__)
@@ -16,9 +19,9 @@ REVIEW_FOLDER = "da_controllare"
 DUPLICATES_FOLDER = "duplicati"
 ERRORS_FOLDER = "errori"
 
-# Un classificatore è una qualunque funzione che riceve un testo
+# Un classificatore è una qualunque funzione che riceve un documento
 # e restituisce un ClassificationResult.
-Classifier = Callable[[str], ClassificationResult]
+Classifier = Callable[[Document], ClassificationResult]
 
 
 def file_hash(path: Path) -> str:
@@ -26,14 +29,21 @@ def file_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def sidecar_path(document: Path) -> Path:
+    """Il file JSON con i dati di un documento: fattura_45.pdf → fattura_45.json."""
+    return document.with_suffix(".json")
+
+
 def free_name(folder: Path, name: str) -> Path:
     """Un percorso libero nella cartella: se il nome è già usato, aggiunge _2, _3...
 
     Così due documenti diversi con lo stesso nome non si sovrascrivono.
+    Conta anche il file JSON: fattura.txt e fattura.pdf avrebbero lo stesso
+    fattura.json, quindi il secondo diventa fattura_2.pdf.
     """
     target = folder / name
     counter = 2
-    while target.exists():
+    while target.exists() or sidecar_path(target).exists():
         target = folder / f"{Path(name).stem}_{counter}{Path(name).suffix}"
         counter += 1
     return target
@@ -59,20 +69,22 @@ def write_sidecar(document: Path, entry: RegistryEntry) -> None:
     Per fattura_45.txt il file si chiama fattura_45.json: così i dati
     restano insieme al documento anche se lo si copia altrove.
     """
-    sidecar = document.with_suffix(".json")
-    sidecar.write_text(
+    sidecar_path(document).write_text(
         entry.model_dump_json(indent=2), encoding="utf-8"
     )
 
 
 def cross_check(
-    name: str, text: str, result: ClassificationResult, checker: Classifier
+    name: str, document: Document, result: ClassificationResult, checker: Classifier
 ) -> None:
     """Confronta il risultato con un secondo classificatore (di solito le regole).
 
     Il confronto non cambia la decisione: serve solo a lasciare traccia nel log.
+    Le scansioni non hanno testo, quindi per loro non si fa.
     """
-    other = checker(text)
+    if not document.has_text:
+        return
+    other = checker(document)
     if other.category != result.category:
         logger.info(
             "%s: le regole direbbero %s, il classificatore ha scelto %s",
@@ -86,24 +98,26 @@ def process_inbox(
     registry: Registry,
     classifier: Classifier,
     cross_checker: Classifier | None = None,
+    max_pages: int = DEFAULT_MAX_PAGES,
 ) -> dict[str, int]:
-    """Elabora tutti i file .txt della cartella inbox.
+    """Elabora tutti i documenti della cartella inbox (testi, PDF e immagini).
 
     Per ogni file: se è già nel registro lo sposta tra i duplicati;
-    se non si riesce a leggerlo lo sposta tra gli errori; altrimenti lo
-    classifica con il classificatore indicato e lo sposta nella cartella
-    della sua categoria, oppure tra i documenti da controllare se il
-    classificatore non è sicuro. I documenti archiviati a cui mancano dati
-    obbligatori vengono contati come "da completare". Se è indicato un
-    cross_checker, il suo parere viene confrontato con quello del
-    classificatore e un eventuale disaccordo finisce nel log.
+    se non si riesce a leggerlo, o il formato non è ammesso, lo sposta tra
+    gli errori; delle scansioni lunghe passa al modello al massimo max_pages pagine.
+    Altrimenti lo classifica con il classificatore indicato e lo sposta
+    nella cartella della sua categoria, oppure tra i documenti da
+    controllare se il classificatore non è sicuro. I documenti archiviati
+    a cui mancano dati obbligatori vengono contati come "da completare".
+    Se è indicato un cross_checker, il suo parere viene confrontato con
+    quello del classificatore e un eventuale disaccordo finisce nel log.
     Restituisce un riepilogo dei conteggi.
     """
     summary = {
         "elaborati": 0, "da_controllare": 0, "da_completare": 0,
         "duplicati": 0, "errori": 0,
     }
-    files = sorted(inbox.glob("*.txt"))
+    files = sorted(path for path in inbox.iterdir() if path.is_file())
     logger.info("Trovati %d documenti in %s", len(files), inbox)
 
     for path in files:
@@ -117,15 +131,22 @@ def process_inbox(
             continue
 
         try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            logger.error("Impossibile leggere %s: il file non è un testo UTF-8", path.name)
+            if path.suffix.lower() not in SUPPORTED:
+                raise ReadError(f"formato non supportato ({path.suffix or 'senza estensione'})")
+            document = read_document(path, max_pages)
+        except ReadError as error:
+            logger.error("Impossibile leggere %s: %s", path.name, error)
             logger.debug("Dettagli dell'errore su %s", path.name, exc_info=True)
             move_to(path, archive / ERRORS_FOLDER)
             summary["errori"] += 1
             continue
+        if document.kind in ("scansione", "immagine"):
+            logger.info(
+                "%s: %s senza testo, la può leggere solo il modello AI",
+                path.name, document.kind,
+            )
 
-        result = classifier(text)
+        result = classifier(document)
         logger.debug(
             "%s: categoria=%s confidenza=%s (%s)",
             path.name, result.category, result.confidence.value, result.reason,
@@ -133,7 +154,7 @@ def process_inbox(
         if result.extracted:
             logger.debug("%s: dati estratti %s", path.name, result.extracted)
         if cross_checker is not None:
-            cross_check(path.name, text, result, cross_checker)
+            cross_check(path.name, document, result, cross_checker)
 
         if result.needs_review:
             folder = REVIEW_FOLDER
