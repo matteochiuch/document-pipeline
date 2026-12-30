@@ -21,7 +21,8 @@ Si può usare in due modi:
 | Installazione         | ti guida Claude                             | Python, terminale e chiave API                   |
 
 In entrambi i casi è lo stesso programma a controllare i risultati, archiviare
-i documenti e preparare il riepilogo Excel.
+i documenti e preparare il riepilogo Excel. Chi usa la riga di comando può
+lavorare anche da una [pagina locale](#la-pagina-locale) nel browser.
 
 Progetto di studio: tutti i documenti di esempio sono sintetici.
 
@@ -139,6 +140,38 @@ python -m document_pipeline.main --ai
 - `-v`, `--verbose`: mostra a schermo anche i messaggi di dettaglio.
 
 Ogni esecuzione aggiunge i suoi messaggi a `data/logs/pipeline.log`.
+
+## La pagina locale
+
+Per chi preferisce il browser al terminale, per esempio un analista dati, c'è
+una pagina che gira sul proprio computer, fatta con Streamlit. Serve Python
+3.11 o successivo:
+
+```bash
+pip install -e ".[pagina]"
+python -m document_pipeline.pagina
+```
+
+La pagina si apre all'indirizzo http://localhost:8501 e ha quattro schede:
+
+- **Elabora**: aggiungi i documenti alla inbox, vedi la stima del costo,
+  scegli tra le regole, il modello AI subito o i lotti a metà prezzo, e avvia;
+- **Archivio**: i documenti archiviati, con i filtri per cartella e stato e i
+  documenti da controllare; da qui si scarica il riepilogo Excel;
+- **Costi**: quanto hai speso finora, per mese e per esecuzione, e il costo
+  medio ogni 1.000 documenti;
+- **Correzioni**: l'analisi delle correzioni, la stessa di `skill
+  correzioni`, con gli errori ripetuti separati dai casi isolati.
+
+Usa le stesse cartelle e le stesse regole della riga di comando; la cartella
+dei dati, la inbox e il file delle categorie si cambiano nella barra laterale
+(oppure all'avvio, con `python -m document_pipeline.pagina -- --data-dir
+CARTELLA`). La pagina ascolta solo su `localhost`, quindi dagli altri computer
+non si raggiunge, e le statistiche d'uso di Streamlit sono spente. Le
+correzioni si fanno sempre nel riepilogo Excel, che il programma rilegge alla
+prossima esecuzione.
+
+![La scheda Archivio della pagina locale](docs/pagina.png)
 
 ## Documenti supportati
 
@@ -324,6 +357,9 @@ documento usa circa 8.000 token letti dalla cache, 300–400 in ingresso e
 30 centesimi ogni 1.000 documenti. Le correzioni e i controlli di coerenza
 non costano nulla.
 
+Ogni esecuzione con il modello AI viene annotata in `data/costi.jsonl`, con i
+token usati e il loro costo; la [pagina locale](#la-pagina-locale) li somma.
+
 Scansioni e foto costano di più, perché il modello legge l'immagine: circa
 2.000 token in ingresso per pagina, cioè circa 0,05 centesimi di dollaro per
 una scansione di una pagina e circa 0,13 centesimi per una di cinque.
@@ -394,8 +430,12 @@ pytest -v
 ```
 
 I test non chiamano l'API: il classificatore AI viene provato con un client
-finto, e i PDF e le immagini che servono vengono creati al momento. Girano anche in automatico su GitHub Actions, con Python 3.10, 3.12 e
-3.14, a ogni push su `main` e a ogni pull request.
+finto, e i PDF e le immagini che servono vengono creati al momento. La pagina
+viene provata con lo strumento di test di Streamlit, senza browser: quei test
+girano solo se Streamlit è installato (`pip install -e ".[dev,pagina]"`),
+altrimenti vengono saltati. Girano anche in automatico su GitHub Actions, con
+Python 3.10, 3.12 e 3.14, a ogni push su `main` e a ogni pull request; i test
+della pagina con 3.12 e 3.14.
 
 ## Valutazione
 

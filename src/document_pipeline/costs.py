@@ -7,6 +7,7 @@ ma basta per sapere se 10.000 documenti costano 3 dollari o 30.
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from document_pipeline.config import Config
@@ -142,3 +143,41 @@ def print_estimate(estimate: Estimate, model: str) -> None:
           "  (risultati di solito entro un'ora, al massimo 24)")
     print()
     print(f"Stima approssimativa, con i prezzi di {PRICES_CHECKED}. Nessun token è stato usato.")
+
+
+# Il registro delle spese, nella cartella dei dati: una riga per esecuzione.
+SPENDING_NAME = "costi.jsonl"
+
+
+def record_spending(path: Path, usage, model: str, batch: bool = False) -> float | None:
+    """Annota nel registro delle spese i token usati in un'esecuzione e il loro costo.
+
+    Le esecuzioni senza chiamate al modello non vengono annotate.
+    Restituisce il costo, o None se il modello non è in tabella.
+    """
+    cost = usage_cost(usage, model, batch)
+    if not usage.calls:
+        return cost
+    record = {
+        "data": datetime.now().replace(microsecond=0).isoformat(),
+        "modello": model,
+        "lotti": batch,
+        "documenti": usage.calls,
+        "input": usage.input,
+        "cache_write": usage.cache_write,
+        "cache_read": usage.cache_read,
+        "output": usage.output,
+        "costo": cost,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as file:
+        file.write(json.dumps(record) + "\n")
+    return cost
+
+
+def load_spending(path: Path) -> list[dict]:
+    """Le esecuzioni annotate nel registro delle spese, dalla più vecchia."""
+    if not path.exists():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
