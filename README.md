@@ -21,7 +21,8 @@ It can be used in two ways:
 
 In both cases the same program checks the results, archives the documents and
 builds the Excel summary. Command line users can also work from a
-[local page](#the-local-page) in the browser.
+[local page](#the-local-page) in the browser. Either way, the whole pipeline
+can run [fully automatically](#fully-automatic), from the email to the archive.
 
 This is a study project: all sample documents are synthetic.
 
@@ -218,6 +219,41 @@ each company already has, so the program needs no access to anyone's mailbox:
 
 The same attachment arriving twice is recognized by its hash and set aside as
 a duplicate.
+
+## Fully automatic
+
+Put together, the steps above make the whole pipeline automatic, from the
+email to the indexed archive:
+
+1. **Documents arrive by themselves** in a folder on your computer, with one of
+   the recipes above (for example Power Automate saving email attachments to a
+   synchronized OneDrive folder).
+2. **Claude processes them at a fixed time.** In the Claude desktop app, give
+   Claude access to the archive folder and ask it to create a scheduled task,
+   for example: "every morning at 8, archive the new documents in the inbox of
+   my archive folder". The task uses the skill and your Claude plan, and asks
+   no questions.
+3. **The archive is ready**: each document in its category folder, the Excel
+   summary updated, duplicates set aside and uncertain documents in
+   `da_controllare`.
+
+The only manual steps are reviewing the documents to check and, after each
+run, **emptying the inbox**. Through the desktop app Claude can copy files
+into the archive but cannot delete them from your computer, so the originals
+stay in the inbox. The report at the end of each run says so. Nothing is lost
+if you forget: at the next run the documents already archived are recognized
+and set aside among the duplicates. The computer must be on, with the Claude
+app open, at the time of the task.
+
+In a tested run, a scheduled task archived 4 synthetic documents (a CV, a PDF
+contract, a scanned delivery note and an English invoice) with all 31 fields
+correct, and set aside a copy of the CV as a duplicate, with no one at the
+computer.
+
+For technical users there is also a fully unattended option, which also empties
+the inbox: the command line with the API, started by the Windows Task
+Scheduler (or `cron` on macOS and Linux), for example every hour with
+`python -m document_pipeline.main --ai --inbox FOLDER`.
 
 ## Output
 
