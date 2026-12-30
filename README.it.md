@@ -21,7 +21,9 @@ Si può usare in due modi:
 
 In entrambi i casi è lo stesso programma a controllare i risultati, archiviare
 i documenti e preparare il riepilogo Excel. Chi usa la riga di comando può
-lavorare anche da una [pagina locale](#la-pagina-locale) nel browser.
+lavorare anche da una [pagina locale](#la-pagina-locale) nel browser. In tutti e due i modi la
+pipeline può funzionare [in automatico](#tutto-in-automatico), dalla mail
+all'archivio.
 
 Progetto di studio: tutti i documenti di esempio sono sintetici.
 
@@ -221,6 +223,41 @@ accedere alla casella di posta di nessuno:
 
 Lo stesso allegato arrivato due volte viene riconosciuto dall'impronta e
 messo tra i duplicati.
+
+## Tutto in automatico
+
+Messi insieme, i passi qui sopra rendono automatica tutta la pipeline, dalla
+mail all'archivio indicizzato:
+
+1. **I documenti arrivano da soli** in una cartella del computer, con una delle
+   ricette qui sopra (per esempio Power Automate che salva gli allegati delle
+   mail in una cartella di OneDrive sincronizzata).
+2. **Claude li elabora a un orario fisso.** Nell'app desktop di Claude dai a
+   Claude l'accesso alla cartella dell'archivio e chiedigli di creare
+   un'attività programmata, per esempio: "ogni mattina alle 8 archivia i
+   documenti nuovi della inbox della mia cartella archivio". L'attività usa la
+   skill e il tuo piano Claude, e non fa domande.
+3. **L'archivio è pronto**: ogni documento nella cartella della sua categoria,
+   l'Excel di riepilogo aggiornato, i duplicati messi da parte e i documenti
+   incerti in `da_controllare`.
+
+Restano a mano solo il controllo dei documenti da controllare e, dopo ogni
+esecuzione, **svuotare la inbox**. Dall'app desktop Claude può copiare i file
+nell'archivio ma non cancellarli dal computer, quindi gli originali restano
+nella inbox. Lo dice anche il report alla fine di ogni esecuzione. Se ci si
+dimentica non si perde niente: all'esecuzione successiva i documenti già
+archiviati vengono riconosciuti e messi tra i duplicati. All'ora
+dell'attività il computer deve essere acceso, con l'app di Claude aperta.
+
+In una prova, un'attività programmata ha archiviato 4 documenti sintetici (un
+CV, un contratto in PDF, un DDT scansionato e una fattura in inglese) con tutti
+i 31 campi giusti, e ha messo da parte una copia del CV come duplicato, senza
+nessuno davanti al computer.
+
+Per chi è più tecnico c'è anche una strada del tutto senza interventi, che
+svuota anche la inbox: la riga di comando con l'API, avviata dall'Utilità di
+pianificazione di Windows (o da `cron` su macOS e Linux), per esempio ogni ora
+con `python -m document_pipeline.main --ai --inbox CARTELLA`.
 
 ## Cosa produce
 
