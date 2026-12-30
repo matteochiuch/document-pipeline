@@ -14,3 +14,4 @@ data/
 
 # file generati dall'installazione
 *.egg-info/
+dist/

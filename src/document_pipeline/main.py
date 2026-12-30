@@ -28,6 +28,11 @@ def parse_args() -> argparse.Namespace:
         help="cartella dei dati (default: data)",
     )
     parser.add_argument(
+        "--inbox", default=None,
+        help="cartella da cui leggere i documenti, per esempio una cartella "
+             "sincronizzata con OneDrive (default: la cartella inbox dentro --data-dir)",
+    )
+    parser.add_argument(
         "--config", default="categorie.yaml",
         help="file delle categorie (default: categorie.yaml)",
     )
@@ -64,7 +69,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     data_dir = Path(args.data_dir)
-    inbox = data_dir / "inbox"
+    inbox = Path(args.inbox) if args.inbox else data_dir / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
 
     try:
