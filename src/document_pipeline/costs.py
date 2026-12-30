@@ -67,7 +67,7 @@ def format_cost(cost: float | None, model: str) -> str:
 
 def prompt_tokens(config: Config) -> int:
     """I token delle istruzioni e degli strumenti, uguali per ogni documento."""
-    from document_pipeline.ai_classifier import SYSTEM_PROMPT, build_tools
+    from document_pipeline.extraction import SYSTEM_PROMPT, build_tools
 
     chars = len(SYSTEM_PROMPT) + len(json.dumps(build_tools(config), ensure_ascii=False))
     return round(chars / PROMPT_CHARS_PER_TOKEN)

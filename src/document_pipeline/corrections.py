@@ -14,6 +14,7 @@ utile in futuro per capire dove sbaglia il modello.
 import json
 import logging
 import shutil
+from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -317,3 +318,77 @@ def apply_corrections(
     if corrections:
         logger.info("Correzioni lette: %d (annotate in %s)", len(corrections), log_path)
     return len(corrections)
+
+
+def load_corrections(path: Path) -> list[dict]:
+    """Le correzioni annotate nel file, una per riga."""
+    if not path.exists():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def analyze_corrections(path: Path, config: Config, minimum: int = 3) -> str:
+    """Raggruppa le correzioni per capire dove il modello sbaglia più spesso.
+
+    Un errore che si ripete almeno minimum volte (su documenti diversi) è un
+    candidato per migliorare la descrizione di una categoria o di un campo;
+    i casi isolati no: cambiare le regole per un caso solo porta a
+    "overfitting", regole che aggiustano quel documento e peggiorano gli altri.
+    Restituisce un resoconto da leggere: il programma non cambia niente.
+    """
+    corrections = load_corrections(path)
+    if not corrections:
+        return "Nessuna correzione registrata: non c'è niente da analizzare."
+
+    # Per ogni documento e campo conta solo l'ultima correzione: chi corregge
+    # due volte lo stesso valore non deve pesare il doppio.
+    latest = {(c["file"], c["campo"]): c for c in corrections}
+    groups: dict[tuple, list[dict]] = defaultdict(list)
+    for correction in latest.values():
+        if correction["campo"] == CATEGORY:
+            key = (CATEGORY, correction["prima"], correction["dopo"])
+        else:
+            key = (correction["categoria"], correction["campo"])
+        groups[key].append(correction)
+
+    def describe(key: tuple, items: list[dict]) -> list[str]:
+        if key[0] == CATEGORY:
+            _, before, after = key
+            lines = [f"- categoria cambiata da {before} a {after}: {len(items)} documenti"]
+            if after in config.names:
+                lines.append(f"  descrizione attuale di {after}: {config.get(after).descrizione}")
+            if before in config.names:
+                lines.append(f"  descrizione attuale di {before}: {config.get(before).descrizione}")
+        else:
+            category, name = key
+            lines = [f"- {category} · {name}: {len(items)} correzioni"]
+            spec = None
+            if category in config.names:
+                spec = next((f for f in config.get(category).campi if f.nome == name), None)
+            if spec is not None:
+                lines.append(f"  descrizione attuale del campo: {spec.descrizione or '(nessuna)'}")
+        for item in items[:5]:
+            lines.append(f"  {item['file']}: {item['prima']} → {item['dopo']}")
+        return lines
+
+    repeated = sorted(
+        ((k, v) for k, v in groups.items() if len(v) >= minimum), key=lambda kv: -len(kv[1]),
+    )
+    single = sorted(((k, v) for k, v in groups.items() if len(v) < minimum), key=lambda kv: -len(kv[1]))
+    dates = sorted(c["data"] for c in corrections)
+    out = [
+        f"Correzioni registrate: {len(corrections)}, dal {dates[0][:10]} al {dates[-1][:10]}",
+        "",
+        f"ERRORI RIPETUTI (almeno {minimum} documenti): candidati per migliorare le regole",
+    ]
+    for key, items in repeated:
+        out += describe(key, items)
+    if not repeated:
+        out.append("- nessuno")
+    out += ["", f"CASI ISOLATI (meno di {minimum} documenti): non bastano per cambiare le regole"]
+    for key, items in single:
+        out.append(describe(key, items)[0])
+    if not single:
+        out.append("- nessuno")
+    return "\n".join(out)

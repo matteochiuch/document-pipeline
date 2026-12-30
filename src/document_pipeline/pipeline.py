@@ -112,8 +112,8 @@ def process_inbox(
     a cui mancano dati obbligatori vengono contati come "da completare".
     Se è indicato un cross_checker, il suo parere viene confrontato con
     quello del classificatore e un eventuale disaccordo finisce nel log.
-    Se il classificatore non ha ancora il risultato (con i lotti), il
-    documento resta nella inbox e viene contato come "in attesa".
+    Se il classificatore non ha ancora il risultato (con i lotti o la
+    skill), il documento resta nella inbox e viene contato come "in attesa".
     Restituisce un riepilogo dei conteggi.
     """
     summary = {
@@ -143,7 +143,7 @@ def process_inbox(
             move_to(path, archive / ERRORS_FOLDER)
             summary["errori"] += 1
             continue
-        document.digest = digest
+        document.digest, document.source = digest, str(path)
         if document.kind in ("scansione", "immagine"):
             logger.info(
                 "%s: %s senza testo, la può leggere solo il modello AI",
