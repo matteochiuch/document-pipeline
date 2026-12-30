@@ -7,9 +7,8 @@
 
 Pipeline in Python che classifica i documenti di una cartella (file di
 testo, PDF, scansioni e foto), ne estrae i dati e li archivia, con un
-riepilogo in Excel. Le categorie, i dati da
-estrarre e i controlli di coerenza si personalizzano in un file di
-configurazione.
+riepilogo in Excel. Le categorie, i dati da estrarre e i controlli di
+coerenza si personalizzano in un file di configurazione.
 
 Si può usare in due modi:
 
@@ -26,13 +25,39 @@ lavorare anche da una [pagina locale](#la-pagina-locale) nel browser.
 
 Progetto di studio: tutti i documenti di esempio sono sintetici.
 
+## Cosa fa
+
+1. Rilegge le correzioni fatte dall'ultima esecuzione: valori modificati
+   nell'Excel, categorie scelte durante la revisione, documenti spostati a mano.
+2. Legge i documenti della cartella `data/inbox`: file di testo, PDF,
+   scansioni e foto (`.txt`, `.pdf`, `.jpg`, `.png`).
+3. Riconosce i duplicati dal contenuto (impronta SHA-256), anche se hanno nomi diversi.
+4. Classifica ogni documento in una delle categorie configurate ed estrae i
+   suoi dati con un modello AI: Claude stesso con la skill, oppure un modello
+   di Anthropic tramite l'API con `--ai`. Le regole a parole chiave fanno lo
+   stesso in modo molto più limitato, senza costi.
+5. Controlla che i dati estratti siano coerenti (per esempio imponibile + IVA
+   = totale), senza usare il modello AI.
+6. Archivia ogni documento nella cartella della sua categoria in `data/archive`,
+   con accanto un file JSON con i suoi dati. Due documenti diversi con lo
+   stesso nome non si sovrascrivono: il secondo diventa `nome_2.txt`.
+7. Manda in `da_controllare` i documenti su cui il classificatore non è sicuro,
+   quelli a cui mancano troppi dati obbligatori e quelli che non superano un
+   controllo di coerenza.
+8. Segna come "da completare" i documenti a cui manca qualche dato obbligatorio.
+9. Manda in `errori` i file che non riesce a leggere e i formati non
+   supportati, spiegando il perché, senza fermarsi.
+10. Aggiorna il riepilogo `data/archive/riepilogo.xlsx`.
+
 ## Usarlo come skill di Claude
 
 Con la skill i documenti li legge Claude, con il tuo piano: niente chiave API e
 nessun costo in più. Claude ti parla in modo semplice e lancia il programma al
 posto tuo, quindi non serve il terminale.
 
-**Installarla.** Crea il file della skill e caricalo in Claude:
+**Installarla.** Scarica `document-pipeline.zip` dall'[ultima
+release](https://github.com/matteochiuch/document-pipeline/releases/latest),
+oppure crealo dal repository:
 
 ```bash
 python scripts/crea_skill.py    # crea dist/document-pipeline.zip
@@ -81,30 +106,9 @@ di claude.ai l'archivio non sopravvive alla conversazione: Claude offre uno ZIP
 dell'archivio da conservare e ricaricare la volta dopo. In Claude Code, o
 nell'app desktop con l'accesso a una cartella, l'archivio resta sul computer.
 
-## Cosa fa
-
-1. Rilegge le correzioni fatte dall'ultima esecuzione: valori modificati
-   nell'Excel, categorie scelte durante la revisione, documenti spostati a mano.
-2. Legge i documenti della cartella `data/inbox`: file di testo, PDF,
-   scansioni e foto (`.txt`, `.pdf`, `.jpg`, `.png`).
-3. Riconosce i duplicati dal contenuto (impronta SHA-256), anche se hanno nomi diversi.
-4. Classifica ogni documento in una delle categorie configurate ed estrae i
-   suoi dati: con un modello AI di Anthropic (`--ai`) oppure, in modo molto
-   più limitato, con regole a parole chiave.
-5. Controlla che i dati estratti siano coerenti (per esempio imponibile + IVA
-   = totale), senza usare il modello AI.
-6. Archivia ogni documento nella cartella della sua categoria in `data/archive`,
-   con accanto un file JSON con i suoi dati. Due documenti diversi con lo
-   stesso nome non si sovrascrivono: il secondo diventa `nome_2.txt`.
-7. Manda in `da_controllare` i documenti su cui il classificatore non è sicuro,
-   quelli a cui mancano troppi dati obbligatori e quelli che non superano un
-   controllo di coerenza.
-8. Segna come "da completare" i documenti a cui manca qualche dato obbligatorio.
-9. Manda in `errori` i file che non riesce a leggere e i formati non
-   supportati, spiegando il perché, senza fermarsi.
-10. Aggiorna il riepilogo `data/archive/riepilogo.xlsx`.
-
 ## Installazione (riga di comando)
+
+Serve Python 3.10 o successivo (3.11 per la [pagina locale](#la-pagina-locale)).
 
 ```bash
 git clone https://github.com/matteochiuch/document-pipeline.git
@@ -123,6 +127,10 @@ mkdir -p data/inbox
 cp examples/*.txt data/inbox/
 python -m document_pipeline.main --ai
 ```
+
+Con `--ai` serve una chiave API (vedi [Configurazione](#configurazione)).
+Senza, il programma usa le regole a parole chiave, che non costano nulla ma
+classificano soltanto, e solo i documenti con testo.
 
 ### Opzioni
 
@@ -230,8 +238,6 @@ data/archive/
 - **Un file JSON accanto a ogni documento**, con categoria, confidenza,
   motivazione, dati estratti, campi calcolati, campi mancanti e controlli
   non superati.
-![Il foglio delle fatture nel riepilogo Excel](docs/riepilogo-excel.png)
-
 - **Un Excel di riepilogo** con un foglio per categoria (sempre presente,
   anche se vuoto) e uno per i documenti da controllare. Ogni foglio ha una
   colonna per campo, un link che apre il documento, la colonna "Da completare",
@@ -241,6 +247,8 @@ data/archive/
   controlli di coerenza non superati. L'Excel viene rigenerato a ogni
   esecuzione con tutto l'archivio: se è aperto, il programma avvisa di
   chiuderlo.
+
+![Il foglio delle fatture nel riepilogo Excel](docs/riepilogo-excel.png)
 
 ## Correggere i risultati
 
@@ -357,12 +365,12 @@ documento usa circa 8.000 token letti dalla cache, 300–400 in ingresso e
 30 centesimi ogni 1.000 documenti. Le correzioni e i controlli di coerenza
 non costano nulla.
 
-Ogni esecuzione con il modello AI viene annotata in `data/costi.jsonl`, con i
-token usati e il loro costo; la [pagina locale](#la-pagina-locale) li somma.
-
 Scansioni e foto costano di più, perché il modello legge l'immagine: circa
 2.000 token in ingresso per pagina, cioè circa 0,05 centesimi di dollaro per
 una scansione di una pagina e circa 0,13 centesimi per una di cinque.
+
+Ogni esecuzione con il modello AI viene annotata in `data/costi.jsonl`, con i
+token usati e il loro costo; la [pagina locale](#la-pagina-locale) li somma.
 
 ### Grandi volumi
 
@@ -509,8 +517,11 @@ sulle scansioni è una risposta giusta scritta con più parole del previsto.
 **Modalità skill.** In una prima prova completa della skill, Claude ha letto 5
 documenti di sviluppo (un testo, un PDF, un PDF di 30 pagine, una foto e una
 scansione) con 33 campi giusti su 33; il duplicato e un file non supportato li
-ha gestiti il programma. È un campione piccolo: il modello usato dipende dal
-piano dell'utente.
+ha gestiti il programma. In una seconda prova, con la skill caricata in Claude
+e usata da una chat web nuova senza cartelle collegate, Claude ha archiviato
+altri 3 documenti di sviluppo (un PDF con testo, una foto e una scansione) con
+tutti i valori uguali a quelli attesi. Sono campioni piccoli: il modello usato
+dipende dal piano dell'utente.
 
 I risultati variano leggermente da un'esecuzione all'altra, perché il modello
 non risponde sempre esattamente allo stesso modo. Sul set mai visto, un
@@ -526,11 +537,9 @@ nessun documento con dati giusti.
 - La skill usa una parte del piano Claude dell'utente per ogni documento: è
   pensata per decine di documenti al giorno. Nella chat web l'archivio dura
   solo quanto la conversazione, a meno di conservarne lo ZIP.
-
 - I risultati dei lotti possono arrivare fino a 24 ore dopo, e i prezzi usati per
   costi e stime sono scritti in `costs.py` (solo `claude-haiku-5-5`): vanno
   aggiornati quando cambia il listino. La stima è approssimativa.
-
 - I set di prova sono piccoli e sintetici: i risultati vanno confermati su
   documenti reali.
 - La valutazione confronta le parole in modo esatto: un valore giusto scritto

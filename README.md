@@ -7,8 +7,8 @@
 
 A Python pipeline that classifies the documents in a folder (text files,
 PDFs, scans and photos), extracts their data and archives them, with an Excel
-summary. Document categories, the data
-to extract and the consistency checks are defined in a configuration file.
+summary. Document categories, the data to extract and the consistency checks
+are defined in a configuration file.
 
 It can be used in two ways:
 
@@ -25,13 +25,39 @@ builds the Excel summary. Command line users can also work from a
 
 This is a study project: all sample documents are synthetic.
 
+## What it does
+
+1. Reads back the corrections made since the last run: values edited in the
+   Excel summary, categories chosen during review, documents moved by hand.
+2. Reads the documents in `data/inbox`: text files, PDFs, scans and photos
+   (`.txt`, `.pdf`, `.jpg`, `.png`).
+3. Detects duplicates by content (SHA-256 hash), even when file names differ.
+4. Classifies each document into one of the configured categories and
+   extracts its data with an AI model: Claude itself with the skill, or an
+   Anthropic model through the API with `--ai`. Keyword rules do the same in a
+   much more limited way, at no cost.
+5. Checks that the extracted data is consistent (for example net amount + VAT
+   = total), without using the AI model.
+6. Archives each document in its category folder under `data/archive`, with a
+   JSON file next to it containing its data. Two different documents with the
+   same name never overwrite each other: the second one becomes `name_2.txt`.
+7. Sends to `da_controllare` (to review) the documents the classifier is not
+   sure about, those missing most of their required data, and those that fail
+   a consistency check.
+8. Flags as "to complete" the documents missing some required data.
+9. Moves unreadable files and unsupported formats to `errori` (errors),
+   explaining why, without stopping.
+10. Updates the summary `data/archive/riepilogo.xlsx`.
+
 ## Use it as a Claude skill
 
 With the skill, Claude reads the documents with your Claude plan: no API key
 and no extra cost. Claude talks to you in plain language and runs the program
 for you, so no terminal is needed.
 
-**Install it.** Create the skill file and upload it to Claude:
+**Install it.** Download `document-pipeline.zip` from the
+[latest release](https://github.com/matteochiuch/document-pipeline/releases/latest),
+or build it from the repository:
 
 ```bash
 python scripts/crea_skill.py    # creates dist/document-pipeline.zip
@@ -78,30 +104,9 @@ archive does not survive the conversation: Claude offers a ZIP of the archive
 to keep and upload next time. In Claude Code, or in the desktop app with access
 to a folder, the archive stays on your computer.
 
-## What it does
-
-1. Reads back the corrections made since the last run: values edited in the
-   Excel summary, categories chosen during review, documents moved by hand.
-2. Reads the documents in `data/inbox`: text files, PDFs, scans and photos
-   (`.txt`, `.pdf`, `.jpg`, `.png`).
-3. Detects duplicates by content (SHA-256 hash), even when file names differ.
-4. Classifies each document into one of the configured categories and
-   extracts its data, either with an Anthropic AI model (`--ai`) or, in a
-   much more limited way, with keyword rules.
-5. Checks that the extracted data is consistent (for example net amount + VAT
-   = total), without using the AI model.
-6. Archives each document in its category folder under `data/archive`, with a
-   JSON file next to it containing its data. Two different documents with the
-   same name never overwrite each other: the second one becomes `name_2.txt`.
-7. Sends to `da_controllare` (to review) the documents the classifier is not
-   sure about, those missing most of their required data, and those that fail
-   a consistency check.
-8. Flags as "to complete" the documents missing some required data.
-9. Moves unreadable files and unsupported formats to `errori` (errors),
-   explaining why, without stopping.
-10. Updates the summary `data/archive/riepilogo.xlsx`.
-
 ## Installation (command line)
+
+Requires Python 3.10 or later (3.11 for the [local page](#the-local-page)).
 
 ```bash
 git clone https://github.com/matteochiuch/document-pipeline.git
@@ -120,6 +125,10 @@ mkdir -p data/inbox
 cp examples/*.txt data/inbox/
 python -m document_pipeline.main --ai
 ```
+
+`--ai` needs an API key (see [Setup](#setup)). Without it the program uses the
+keyword rules, which cost nothing but only classify, and only documents with
+text.
 
 ### Options
 
@@ -225,8 +234,6 @@ data/archive/
 
 - **A JSON file next to each document**, with category, confidence, reason,
   extracted data, calculated fields, missing fields and failed checks.
-![The invoices sheet of the Excel summary](docs/riepilogo-excel.png)
-
 - **An Excel summary** with one sheet per category (always present, even when
   empty) and one for the documents to review. Each sheet has one column per
   field, a link that opens the document, a "to complete" column, a free "Nota"
@@ -235,6 +242,8 @@ data/archive/
   summed. The review sheet also shows the failed consistency checks. The
   summary is rebuilt with the whole archive at every run; if it is open in
   Excel, the program asks to close it.
+
+![The invoices sheet of the Excel summary](docs/riepilogo-excel.png)
 
 ## Correcting the results
 
@@ -345,12 +354,12 @@ document uses about 8,000 cached tokens, 300–400 input tokens and 300–350
 output tokens: about **$0.0003 per document**, or about $0.30 per 1,000
 documents. Corrections and consistency checks add no cost.
 
-Every run with the AI model is logged in `data/costi.jsonl`, with the tokens
-used and their cost; the [local page](#the-local-page) adds them up.
-
 Scans and photos cost more, because the model reads the image: about 2,000
 input tokens per page, that is about $0.0005 for a one-page scan and about
 $0.0013 for a five-page one.
+
+Every run with the AI model is logged in `data/costi.jsonl`, with the tokens
+used and their cost; the [local page](#the-local-page) adds them up.
 
 ### Large volumes
 
@@ -419,8 +428,7 @@ Tests never call the API: the AI classifier is tested with a fake client,
 and the PDFs and images they need are created on the fly. The page is tested
 with Streamlit's testing tool, without a browser: those tests run only if
 Streamlit is installed (`pip install -e ".[dev,pagina]"`) and are skipped
-otherwise.
-They also run automatically on GitHub Actions, on Python 3.10, 3.12 and 3.14,
+otherwise. They also run automatically on GitHub Actions, on Python 3.10, 3.12 and 3.14,
 at every push to `main` and on every pull request; the page tests run on 3.12
 and 3.14.
 
@@ -495,8 +503,10 @@ scans is a correct answer written with more words than expected.
 **Skill mode.** In a first end-to-end run of the skill, Claude read 5
 development documents (a text, a PDF, a 30-page PDF, a photo and a scan) and
 got 33 of 33 fields right; the duplicate and an unsupported file were handled
-by the program. It is a small sample: the model used depends on the user's
-plan.
+by the program. A second run, with the skill uploaded to Claude and used from a
+new web chat with no folder connected, archived 3 more development documents
+(a text PDF, a photo and a scan) with every value matching the expected ones.
+These are small samples: the model used depends on the user's plan.
 
 Results vary slightly from run to run, because the model does not always
 answer in exactly the same way. On the held-out set, one wrong value is a
@@ -511,11 +521,9 @@ The consistency checks sent no document with correct data to review.
 - The skill uses part of the user's Claude plan for every document: it is meant
   for tens of documents a day. In the web chat the archive lasts only for the
   conversation, unless the user keeps its ZIP.
-
 - Batch results can take up to 24 hours, and the prices used for costs and
   estimates are written in `costs.py` (only `claude-haiku-5-5`): they must be
   updated when the price list changes. The estimate is approximate.
-
 - The test sets are small and synthetic: results must be confirmed on real
   documents.
 - The evaluation compares words exactly: a correct value written differently
