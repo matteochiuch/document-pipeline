@@ -20,7 +20,8 @@ It can be used in two ways:
 | Setup                   | Claude guides you                        | Python, terminal and an API key                    |
 
 In both cases the same program checks the results, archives the documents and
-builds the Excel summary.
+builds the Excel summary. Command line users can also work from a
+[local page](#the-local-page) in the browser.
 
 This is a study project: all sample documents are synthetic.
 
@@ -136,6 +137,39 @@ python -m document_pipeline.main --ai
 - `-v`, `--verbose`: also show detailed messages on screen.
 
 Each run appends its messages to `data/logs/pipeline.log`.
+
+## The local page
+
+For those who prefer the browser to the terminal, for example data analysts,
+there is a page that runs on your own computer, made with Streamlit. It needs
+Python 3.11 or later:
+
+```bash
+pip install -e ".[pagina]"
+python -m document_pipeline.pagina
+```
+
+The page opens at http://localhost:8501. Like the rest of the program it is in
+Italian, and it has four tabs:
+
+- **Elabora** (process): add documents to the inbox, see the estimated cost, choose
+  between the rules, the AI model straight away or batches at half price, and
+  start;
+- **Archivio** (archive): the archived documents, with filters by folder and status and
+  the documents to review; from here you can download the Excel summary;
+- **Costi** (costs): how much has been spent so far, by month and by run, and the
+  average cost per 1,000 documents;
+- **Correzioni** (corrections): the analysis of the corrections, the same as `skill
+  correzioni`, with repeated errors kept apart from isolated cases.
+
+It uses the same folders and rules as the command line, and the data folder,
+the inbox and the categories file can be changed in the sidebar (or at start,
+with `python -m document_pipeline.pagina -- --data-dir FOLDER`). The page only
+listens on `localhost`, so it cannot be reached from other computers, and
+Streamlit's usage statistics are turned off. Corrections are still made in the
+Excel summary, which the program reads back at the next run.
+
+![The Archivio tab of the local page](docs/pagina.png)
 
 ## Supported documents
 
@@ -311,6 +345,9 @@ document uses about 8,000 cached tokens, 300–400 input tokens and 300–350
 output tokens: about **$0.0003 per document**, or about $0.30 per 1,000
 documents. Corrections and consistency checks add no cost.
 
+Every run with the AI model is logged in `data/costi.jsonl`, with the tokens
+used and their cost; the [local page](#the-local-page) adds them up.
+
 Scans and photos cost more, because the model reads the image: about 2,000
 input tokens per page, that is about $0.0005 for a one-page scan and about
 $0.0013 for a five-page one.
@@ -379,9 +416,13 @@ pytest -v
 ```
 
 Tests never call the API: the AI classifier is tested with a fake client,
-and the PDFs and images they need are created on the fly.
+and the PDFs and images they need are created on the fly. The page is tested
+with Streamlit's testing tool, without a browser: those tests run only if
+Streamlit is installed (`pip install -e ".[dev,pagina]"`) and are skipped
+otherwise.
 They also run automatically on GitHub Actions, on Python 3.10, 3.12 and 3.14,
-at every push to `main` and on every pull request.
+at every push to `main` and on every pull request; the page tests run on 3.12
+and 3.14.
 
 ## Evaluation
 
