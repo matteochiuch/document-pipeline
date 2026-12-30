@@ -11,7 +11,74 @@ riepilogo in Excel. Le categorie, i dati da
 estrarre e i controlli di coerenza si personalizzano in un file di
 configurazione.
 
+Si può usare in due modi:
+
+|                       | Skill di Claude                             | Riga di comando con l'API                        |
+|-----------------------|---------------------------------------------|--------------------------------------------------|
+| Chi legge i documenti | Claude, nell'app o in Claude Code           | un modello di Anthropic, tramite l'API           |
+| Costo                 | compreso nel piano Claude, senza chiave API | circa 0,30 $ ogni 1.000 documenti (0,15 a lotti) |
+| Volumi                | decine di documenti al giorno               | migliaia di documenti                            |
+| Installazione         | ti guida Claude                             | Python, terminale e chiave API                   |
+
+In entrambi i casi è lo stesso programma a controllare i risultati, archiviare
+i documenti e preparare il riepilogo Excel.
+
 Progetto di studio: tutti i documenti di esempio sono sintetici.
+
+## Usarlo come skill di Claude
+
+Con la skill i documenti li legge Claude, con il tuo piano: niente chiave API e
+nessun costo in più. Claude ti parla in modo semplice e lancia il programma al
+posto tuo, quindi non serve il terminale.
+
+**Installarla.** Crea il file della skill e caricalo in Claude:
+
+```bash
+python scripts/crea_skill.py    # crea dist/document-pipeline.zip
+```
+
+In Claude apri **Personalizza > Skill**, clicca **+**, poi **Crea skill >
+Carica una skill**, e scegli lo ZIP. Deve essere attiva l'esecuzione del codice
+(**Impostazioni > Funzionalità**). Una skill aggiunta all'account Claude è
+disponibile anche in Claude Code, se accedi con lo stesso account. Lo ZIP
+contiene anche il programma, quindi non serve scaricare niente da GitHub.
+
+**Usarla.** Chiedi con parole tue, per esempio:
+- "Prepara l'archivio dei documenti": la prima volta Claude controlla Python,
+  crea la cartella dell'archivio e installa quello che serve, spiegando ogni
+  passo;
+- "Archivia questi documenti" (con i file allegati), oppure "elabora i
+  documenti della mia cartella inbox";
+- "Perché questa fattura è tra quelle da controllare?";
+- "Aggiungi una categoria per le bollette": Claude scrive la modifica a
+  `categorie.yaml`, te la mostra e la salva solo dopo il tuo sì;
+- "Il programma sbaglia sempre lo stesso campo": vedi sotto.
+
+**Come funziona.** Il programma prepara il lavoro (`python -m
+document_pipeline.skill prepara`): estrae il testo dei PDF, sceglie le pagine
+delle scansioni e scrive le istruzioni per Claude, generate da
+`categorie.yaml`, quindi le personalizzazioni valgono. Claude legge ogni
+documento e scrive il risultato in un file JSON. Poi il programma controlla i
+risultati esattamente come quelli dell'API (categoria, dati, campi
+obbligatori, controlli di coerenza), archivia i documenti e aggiorna l'Excel
+(`python -m document_pipeline.skill archivia`). Un documento senza risultato
+resta nella inbox; un risultato non valido lo manda in revisione. Claude non
+sposta mai i documenti e non modifica l'Excel da solo.
+
+**Imparare dalle correzioni.** Le correzioni che fai nell'Excel vengono
+annotate in `correzioni.jsonl`. `python -m document_pipeline.skill correzioni`
+le raggruppa: gli errori **ripetuti** su almeno tre documenti diversi sono
+candidati per migliorare la descrizione di un campo o di una categoria; i
+casi **isolati** non bastano per cambiare le regole, perché una regola scritta
+per un documento tende a peggiorare gli altri. Per un errore ripetuto Claude
+propone una descrizione riscritta e più breve (riscrivere invece di aggiungere
+tiene le descrizioni chiare), e la salva solo dopo la tua approvazione.
+
+**Limiti.** Ogni documento usa una parte dei limiti del tuo piano, quindi la
+skill va bene per decine di documenti al giorno, non migliaia. Nella chat web
+di claude.ai l'archivio non sopravvive alla conversazione: Claude offre uno ZIP
+dell'archivio da conservare e ricaricare la volta dopo. In Claude Code, o
+nell'app desktop con l'accesso a una cartella, l'archivio resta sul computer.
 
 ## Cosa fa
 
@@ -36,7 +103,7 @@ Progetto di studio: tutti i documenti di esempio sono sintetici.
    supportati, spiegando il perché, senza fermarsi.
 10. Aggiorna il riepilogo `data/archive/riepilogo.xlsx`.
 
-## Installazione
+## Installazione (riga di comando)
 
 ```bash
 git clone https://github.com/matteochiuch/document-pipeline.git
@@ -64,6 +131,8 @@ python -m document_pipeline.main --ai
 - `--attendi`: con `--batch`, aspetta che il lotto finisca invece di fermarsi.
 - `--stima`: stima il costo dei documenti nella inbox, senza elaborarli e senza
   usare token.
+- `--inbox CARTELLA`: legge i documenti da un'altra cartella, per esempio una
+  sincronizzata con OneDrive (default: `inbox` dentro la cartella dei dati).
 - `--config FILE`: usa un altro file delle categorie (default: `categorie.yaml`).
 - `--data-dir CARTELLA`: usa un'altra cartella dei dati (default: `data`).
 - `--max-pages N`: manda al modello al massimo N pagine di una scansione (default: 5).
@@ -89,6 +158,28 @@ dice (per esempio "documento di 127 pagine: ti mostro le pagine 1, 4-6"). I
 file che non si possono leggere (PDF protetti da password o rovinati,
 immagini oltre i 5 MB, altri formati come Word) vanno in `errori`, con il
 motivo nel log.
+
+## Come arrivano i documenti
+
+Il programma legge una sola cartella. Come ci arrivano i documenti lo decide
+ogni azienda con gli strumenti che ha già, così il programma non ha bisogno di
+accedere alla casella di posta di nessuno:
+
+- **A mano**: si copiano i file nella inbox (con la skill nella chat web, si
+  allegano alla conversazione).
+- **Gmail**: con la skill e il connettore Gmail, Claude può scaricare nella
+  inbox gli allegati delle mail che indichi (per esempio con un'etichetta).
+- **Outlook / Microsoft 365**: un flusso di Power Automate "quando arriva una
+  mail con allegati, salva gli allegati in una cartella di OneDrive", con la
+  cartella sincronizzata sul computer (impostata su "Mantieni sempre su questo
+  dispositivo") e indicata con `--inbox`. Escludere gli allegati incorporati
+  evita di elaborare loghi e firme come documenti.
+- **Google Workspace**: lo stesso schema con uno script di Google Apps Script
+  che salva gli allegati delle mail con un'etichetta in una cartella di Drive,
+  sincronizzata con Drive per desktop.
+
+Lo stesso allegato arrivato due volte viene riconosciuto dall'impronta e
+messo tra i duplicati.
 
 ## Cosa produce
 
@@ -187,7 +278,7 @@ Consigli per le descrizioni:
   (per esempio "solo il nome del ruolo, senza l'azienda") e a permettere o
   vietare i calcoli ("non calcolarlo dai movimenti").
 
-## Classificazione ed estrazione con l'AI
+## Classificazione ed estrazione con l'AI (riga di comando)
 
 ### Configurazione
 
@@ -277,12 +368,12 @@ quindi più token in cache. Visto che i token in cache costano un decimo, il cos
 cresce lentamente (stima fatta con `--stima`, documenti di testo di circa 800
 caratteri):
 
-| Categorie      | 1.000 documenti, normale | a lotti |
-|----------------|--------------------------|---------|
-| 14 (default)   | 0,30 $                   | 0,15 $  |
-| 27             | 0,38 $                   | 0,19 $  |
-| 53             | 0,52 $                   | 0,26 $  |
-| 105            | 0,82 $                   | 0,41 $  |
+| Categorie    | 1.000 documenti, normale | a lotti |
+|--------------|--------------------------|---------|
+| 14 (default) | 0,30 $                   | 0,15 $  |
+| 27           | 0,38 $                   | 0,19 $  |
+| 53           | 0,52 $                   | 0,26 $  |
+| 105          | 0,82 $                   | 0,41 $  |
 
 Oltre le 150 categorie circa le istruzioni superano i 100.000 token, la soglia
 oltre la quale il listino fa pagare di più ogni token: a quel punto converrebbe
@@ -350,20 +441,20 @@ Il rapporto misura:
 
 **Classificazione**
 
-| Classificatore                 | Sviluppo (44)  | Mai visto (22) | Errori silenziosi |
-|--------------------------------|----------------|----------------|-------------------|
-| Regole a parole chiave (base)  | 24 / 44 (55%)  | 10 / 22 (45%)  | 5 / 0             |
-| AI (claude-haiku-5-5)          | 44 / 44 (100%) | 22 / 22 (100%) | 0 / 0             |
+| Classificatore                | Sviluppo (44)  | Mai visto (22) | Errori silenziosi |
+|-------------------------------|----------------|----------------|-------------------|
+| Regole a parole chiave (base) | 24 / 44 (55%)  | 10 / 22 (45%)  | 5 / 0             |
+| AI (claude-haiku-5-5)         | 44 / 44 (100%) | 22 / 22 (100%) | 0 / 0             |
 
 Le regole a parole chiave non sanno leggere scansioni e foto: quelle vanno
 sempre in revisione.
 
 **Estrazione dei dati (AI)**
 
-| Set di prova     | Campi | Giusti     | Inventati | Sbagliati | Mancati |
-|------------------|-------|------------|-----------|-----------|---------|
-| Sviluppo (44)    | 250   | 250 (100%) | 0         | 0         | 0       |
-| Mai visto (22)   | 129   | 124 (96%)  | 1         | 4         | 0       |
+| Set di prova   | Campi | Giusti     | Inventati | Sbagliati | Mancati |
+|----------------|-------|------------|-----------|-----------|---------|
+| Sviluppo (44)  | 250   | 250 (100%) | 0         | 0         | 0       |
+| Mai visto (22) | 129   | 124 (96%)  | 1         | 4         | 0       |
 
 **Per formato (AI, entrambi i set)**
 
@@ -375,6 +466,12 @@ sempre in revisione.
 Il modello legge scansioni e foto bene quanto i testi: l'unica differenza
 sulle scansioni è una risposta giusta scritta con più parole del previsto.
 
+**Modalità skill.** In una prima prova completa della skill, Claude ha letto 5
+documenti di sviluppo (un testo, un PDF, un PDF di 30 pagine, una foto e una
+scansione) con 33 campi giusti su 33; il duplicato e un file non supportato li
+ha gestiti il programma. È un campione piccolo: il modello usato dipende dal
+piano dell'utente.
+
 I risultati variano leggermente da un'esecuzione all'altra, perché il modello
 non risponde sempre esattamente allo stesso modo. Sul set mai visto, un
 valore sbagliato è un errore vero (un indirizzo email al posto del nome del
@@ -385,6 +482,10 @@ pensato per uno solo. I controlli di coerenza non hanno mandato in revisione
 nessun documento con dati giusti.
 
 ## Limiti noti
+
+- La skill usa una parte del piano Claude dell'utente per ogni documento: è
+  pensata per decine di documenti al giorno. Nella chat web l'archivio dura
+  solo quanto la conversazione, a meno di conservarne lo ZIP.
 
 - I risultati dei lotti possono arrivare fino a 24 ore dopo, e i prezzi usati per
   costi e stime sono scritti in `costs.py` (solo `claude-haiku-5-5`): vanno

@@ -10,7 +10,72 @@ PDFs, scans and photos), extracts their data and archives them, with an Excel
 summary. Document categories, the data
 to extract and the consistency checks are defined in a configuration file.
 
+It can be used in two ways:
+
+|                         | Claude skill                             | Command line with the API                          |
+|-------------------------|------------------------------------------|----------------------------------------------------|
+| Who reads the documents | Claude, in the Claude app or Claude Code | an Anthropic model, through the API                |
+| Cost                    | included in your Claude plan, no API key | about $0.30 per 1,000 documents ($0.15 in batches) |
+| Volumes                 | tens of documents a day                  | thousands of documents                             |
+| Setup                   | Claude guides you                        | Python, terminal and an API key                    |
+
+In both cases the same program checks the results, archives the documents and
+builds the Excel summary.
+
 This is a study project: all sample documents are synthetic.
+
+## Use it as a Claude skill
+
+With the skill, Claude reads the documents with your Claude plan: no API key
+and no extra cost. Claude talks to you in plain language and runs the program
+for you, so no terminal is needed.
+
+**Install it.** Create the skill file and upload it to Claude:
+
+```bash
+python scripts/crea_skill.py    # creates dist/document-pipeline.zip
+```
+
+In Claude, open **Customize > Skills**, click **+**, then **Create skill >
+Upload a skill**, and choose the ZIP. Code execution must be on (**Settings >
+Capabilities**). A skill added to your Claude account is also available in
+Claude Code when you sign in with the same account. The ZIP contains the
+program too, so nothing has to be downloaded from GitHub.
+
+**Use it.** Ask in your own words, for example:
+- "Set up the document archive" — the first time, Claude checks Python,
+  creates the archive folder and installs what is needed, explaining each step;
+- "Archive these documents" (with attached files), or "process the documents
+  in my inbox folder";
+- "Why is this invoice in the review folder?";
+- "Add a category for utility bills" — Claude writes the change to
+  `categorie.yaml` and shows it to you, and saves it only after your yes;
+- "The program keeps getting the same field wrong" — see below.
+
+**How it works.** The program prepares the work (`python -m
+document_pipeline.skill prepara`): it extracts the text of PDFs, picks the
+pages of scans and writes Claude's instructions, generated from
+`categorie.yaml`, so customizations apply. Claude reads each document and
+writes its result in a JSON file. The program then checks the results exactly
+like the API's (category, data, required fields, consistency checks), archives
+the documents and updates the Excel (`python -m document_pipeline.skill
+archivia`). A document without a result stays in the inbox; an invalid result
+sends it to review. Claude never moves documents or edits the Excel itself.
+
+**Learning from corrections.** The corrections you make in the Excel are
+logged in `correzioni.jsonl`. `python -m document_pipeline.skill correzioni`
+groups them: errors **repeated** on at least three different documents are
+candidates for a better field or category description; **isolated** cases are
+not enough to change the rules, because a rule written for one document tends
+to make the others worse. For a repeated error Claude proposes a rewritten,
+shorter description (rewriting instead of appending keeps descriptions clear),
+and writes it only after your approval.
+
+**Limits.** Each document uses part of your plan's usage, so the skill suits
+tens of documents a day, not thousands. In the web chat of claude.ai the
+archive does not survive the conversation: Claude offers a ZIP of the archive
+to keep and upload next time. In Claude Code, or in the desktop app with access
+to a folder, the archive stays on your computer.
 
 ## What it does
 
@@ -35,7 +100,7 @@ This is a study project: all sample documents are synthetic.
    explaining why, without stopping.
 10. Updates the summary `data/archive/riepilogo.xlsx`.
 
-## Installation
+## Installation (command line)
 
 ```bash
 git clone https://github.com/matteochiuch/document-pipeline.git
@@ -63,6 +128,8 @@ python -m document_pipeline.main --ai
 - `--attendi`: with `--batch`, wait for the batch to finish instead of stopping.
 - `--stima`: estimate the cost of the documents in the inbox, without processing them
   and without using any tokens.
+- `--inbox FOLDER`: read the documents from another folder, for example one
+  synchronized with OneDrive (default: `inbox` inside the data folder).
 - `--config FILE`: use another categories file (default: `categorie.yaml`).
 - `--data-dir FOLDER`: use another data folder (default: `data`).
 - `--max-pages N`: send at most N pages of a scan to the model (default: 5).
@@ -86,6 +153,28 @@ When the model sees only some pages of a long document, it is told so (for
 example "a 127-page document: these are pages 1, 4-6"). Files that cannot be
 read (password-protected or damaged PDFs, images over 5 MB, other formats such
 as Word) go to `errori` with the reason in the log.
+
+## How documents arrive
+
+The program reads a single folder. How documents get there is up to the tools
+each company already has, so the program needs no access to anyone's mailbox:
+
+- **By hand**: copy the files into the inbox (with the skill in the web chat,
+  attach them to the conversation).
+- **Gmail**: with the skill and the Gmail connector, Claude can download the
+  attachments of the emails you indicate (for example with a label) into the
+  inbox.
+- **Outlook / Microsoft 365**: a Power Automate flow "when an email with
+  attachments arrives, save the attachments to a OneDrive folder", with the
+  folder synchronized on the computer (set to "Always keep on this device") and
+  passed with `--inbox`. Excluding inline attachments avoids processing logos
+  and signatures as documents.
+- **Google Workspace**: the same pattern with a Google Apps Script that saves
+  the attachments of labeled emails to a Drive folder, synchronized with Drive
+  for desktop.
+
+The same attachment arriving twice is recognized by its hash and set aside as
+a duplicate.
 
 ## Output
 
@@ -180,7 +269,7 @@ Tips for writing descriptions:
   (for example "only the job title, without the company") and to allow or
   forbid calculations ("do not calculate it from the transactions").
 
-## AI classification and extraction
+## AI classification and extraction (command line)
 
 ### Setup
 
@@ -362,6 +451,12 @@ Keyword rules cannot read scans and photos: those always go to review.
 The model reads scans and photos as well as text: the only difference on
 scans is a correct answer written with more words than expected.
 
+**Skill mode.** In a first end-to-end run of the skill, Claude read 5
+development documents (a text, a PDF, a 30-page PDF, a photo and a scan) and
+got 33 of 33 fields right; the duplicate and an unsupported file were handled
+by the program. It is a small sample: the model used depends on the user's
+plan.
+
 Results vary slightly from run to run, because the model does not always
 answer in exactly the same way. On the held-out set, one wrong value is a
 real error (an email address instead of the customer's name) and three are
@@ -371,6 +466,10 @@ three merchants, where the model wrote two of them in a field meant for one.
 The consistency checks sent no document with correct data to review.
 
 ## Known limitations
+
+- The skill uses part of the user's Claude plan for every document: it is meant
+  for tens of documents a day. In the web chat the archive lasts only for the
+  conversation, unless the user keeps its ZIP.
 
 - Batch results can take up to 24 hours, and the prices used for costs and
   estimates are written in `costs.py` (only `claude-haiku-5-5`): they must be
